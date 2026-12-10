@@ -16,6 +16,7 @@ let fetchedAt = null;
 const merge = (server) => ({
   geofence: { ...clientConfigDefaults.geofence, ...(server.geofence || {}) },
   risk: { ...clientConfigDefaults.risk, ...(server.risk || {}) },
+  zones: { enabled: true, ...(server.zones || {}) },
 });
 
 /** Synchronous: the best config known right now. */
@@ -40,7 +41,7 @@ export async function refreshClientConfig({ force = false } = {}) {
     if (res.data && res.data.geofence && res.data.risk) {
       current = merge(res.data);
       fetchedAt = Date.now();
-      await kvCache.set(KEY, { geofence: res.data.geofence, risk: res.data.risk });
+      await kvCache.set(KEY, { geofence: res.data.geofence, risk: res.data.risk, zones: res.data.zones });
     }
   } catch (e) {
     /* keep what we have */

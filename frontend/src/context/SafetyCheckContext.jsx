@@ -8,6 +8,7 @@ import { sosService } from '../services/sos';
 import { geofenceManager } from '../utils/geofenceManager';
 import { triggerSos } from '../services/sosDispatcher';
 import { ensureWatching, stopWatching } from '../utils/locationWatcher';
+import { resumeZoneAlerts } from '../utils/zoneAlerts';
 import { registerForPush, addNotificationListeners } from '../services/pushNotifications';
 
 /**
@@ -112,6 +113,7 @@ export const SafetyCheckProvider = ({ children }) => {
       return undefined;
     }
     ensureWatching();
+    resumeZoneAlerts();
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') ensureWatching();
     });

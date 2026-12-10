@@ -8,6 +8,7 @@ import './src/utils/expoGoLogs';
 // Must be imported at the top level so the background task is defined in the global scope
 // (expo-task-manager requirement); it also runs when the app is woken in the background.
 import './src/utils/backgroundGeofence';
+import './src/utils/zoneAlerts'; // defines the zone alert tasks
 
 import App from './App';
 

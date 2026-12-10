@@ -214,6 +214,7 @@ async function listCellsInBox({ minLat, maxLat, minLng, maxLng, minLevel = 'YELL
         components,
         // community reports filed in this cell (the community score itself is components.community)
         communityReports: result.breakdown.community ? result.breakdown.community.reports : 0,
+        reason: result.notes?.[0] || null, // shown in zone notifications
       });
       if (out.length >= cap) break;
       continue;

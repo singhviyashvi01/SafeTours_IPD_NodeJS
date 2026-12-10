@@ -53,6 +53,18 @@ export async function setupNotificationChannels() {
     vibrationPattern: [0, 300, 200, 300],
     lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
   });
+  // Zone notifications (utils/zoneAlerts): Orange and Red make noise, Green and Yellow stay quiet.
+  await Notifications.setNotificationChannelAsync('zone-high', {
+    name: 'Zone alerts: Orange and Red',
+    importance: Notifications.AndroidImportance.HIGH,
+    vibrationPattern: [0, 300, 200, 300],
+    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+  });
+  await Notifications.setNotificationChannelAsync('zone-info', {
+    name: 'Zone alerts: Green and Yellow',
+    importance: Notifications.AndroidImportance.LOW,
+    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+  });
   await Notifications.setNotificationChannelAsync('sos', {
     name: 'SOS alerts',
     importance: Notifications.AndroidImportance.MAX,

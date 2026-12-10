@@ -5,6 +5,7 @@ import { session } from '../services/session';
 import { setUnauthorizedCallback, setAuthTokenHeader, formatApiError } from '../services/apiClient';
 import { kvCache } from '../storage/kvCache';
 import { stopBackgroundGeofence } from '../utils/backgroundGeofence';
+import { stopZoneAlerts } from '../utils/zoneAlerts';
 
 const USER_CACHE_KEY = 'auth:user';
 const RESTORE_RETRY_MS = 30000;
@@ -158,6 +159,7 @@ export const AuthProvider = ({ children }) => {
       const storedRefresh = (await tokenStorage.getRefreshToken()) || tokens?.refreshToken;
       if (storedRefresh) await authService.logout(storedRefresh).catch(() => {});
       await stopBackgroundGeofence();
+      await stopZoneAlerts();
       await kvCache.set(USER_CACHE_KEY, null);
       await tokenStorage.clearTokens();
       setAuthTokenHeader(null);

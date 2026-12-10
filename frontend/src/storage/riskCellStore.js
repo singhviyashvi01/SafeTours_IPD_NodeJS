@@ -11,11 +11,12 @@ import { riskCache as cfg } from '../offline/offlineConfig';
  * are served with their age. The table is capped at riskCache.maxRows; the OLDEST regions are evicted first
  * (current and destination regions last).
  */
-// comps holds the component scores plus the reserved key _reports (community reports filed in the cell).
+// comps holds the component scores plus the reserved keys _reports (community reports filed in the cell)
+// and _reason (the server's main reason for the score).
 const parseComps = (json) => {
-  if (!json) return { components: null, reports: null };
-  const { _reports, ...components } = JSON.parse(json);
-  return { components, reports: _reports === undefined ? null : _reports };
+  if (!json) return { components: null, reports: null, reason: null };
+  const { _reports, _reason, ...components } = JSON.parse(json);
+  return { components, reports: _reports === undefined ? null : _reports, reason: _reason || null };
 };
 
 const toRow = (r) => ({
@@ -29,6 +30,7 @@ const toRow = (r) => ({
   topFactor: r.top_factor,
   components: parseComps(r.comps).components,
   communityReports: parseComps(r.comps).reports,
+  reason: parseComps(r.comps).reason,
   lat: r.lat,
   lng: r.lng,
   fetchedAt: r.fetched_at,
@@ -55,7 +57,7 @@ export const riskCellStore = {
         await db.runAsync(
           'INSERT OR REPLACE INTO risk_cells (h3, region_id, lat, lng, level, score, base_risk, confidence, low_conf, demo, top_factor, comps, fetched_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
           c.h3Index, id, c.lat, c.lng, c.riskLevel, c.totalRiskScore ?? null, c.baseRisk ?? null, c.dataConfidence ?? null,
-          c.lowConfidence ? 1 : 0, c.demo ? 1 : 0, c.topFactor ?? null, c.components ? JSON.stringify({ ...c.components, _reports: c.communityReports ?? null }) : null, fetchedAt
+          c.lowConfidence ? 1 : 0, c.demo ? 1 : 0, c.topFactor ?? null, c.components ? JSON.stringify({ ...c.components, _reports: c.communityReports ?? null, _reason: c.reason ?? null }) : null, fetchedAt
         );
       }
     });

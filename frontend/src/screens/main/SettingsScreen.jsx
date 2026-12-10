@@ -17,6 +17,7 @@ import { connectivityStore } from '../../connectivity/connectivityStore';
 import { locationBus } from '../../utils/locationBus';
 import { formatAge } from '../../utils/geo';
 import { OutboxSettings, EmergencyAlertsSettings } from '../../components/OfflineAlertSettings';
+import { ZoneAlertSettings } from '../../components/ZoneAlertSettings';
 
 const STATE_COLOR = { ONLINE: '#166534', WEAK: '#b26a00', OFFLINE: colors.error };
 const STATE_TEXT = { ONLINE: 'Online', WEAK: 'Weak', OFFLINE: 'Offline' };
@@ -192,6 +193,8 @@ export const SettingsScreen = () => {
                         onPress={() => Linking.openSettings()}
                     />
                 </View>
+
+                <ZoneAlertSettings />
 
                 <SectionHeader title="DATA & STORAGE" />
                 <View style={styles.sectionCard}>

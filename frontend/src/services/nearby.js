@@ -58,6 +58,12 @@ async function readCache(lat, lng) {
   return { payload: { ...first.payload, data: [...byId.values()] }, savedAt: oldest, entries: entries.length };
 }
 
+/** Places saved on the phone near a point, nearest first (no network). */
+export async function cachedPlacesNear(lat, lng) {
+  const cached = await readCache(lat, lng);
+  return cached ? remeasure(cached.payload.data, lat, lng) : [];
+}
+
 /** Numbers for the "Download this area" estimate (no network). */
 export function estimateNearbyDownload(lat, lng, radiusM) {
   const centers = nearbyCenters(lat, lng, radiusM, cacheCfg.centerSpacingM);

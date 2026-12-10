@@ -1,6 +1,7 @@
 import * as Location from 'expo-location';
 import { locationBus } from './locationBus';
 import { geofenceManager } from './geofenceManager';
+import { handleZoneLocation } from './zoneAlerts';
 
 /**
  * One foreground GPS watch for the whole app. Each fix is published on the locationBus (nearby services,
@@ -27,6 +28,7 @@ export async function ensureWatching() {
       (loc) => {
         locationBus.publish(loc);
         geofenceManager.submit(loc);
+        handleZoneLocation(loc); // does nothing unless zone alerts are on
       }
     );
     return true;

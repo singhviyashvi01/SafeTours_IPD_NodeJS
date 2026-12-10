@@ -5,6 +5,7 @@ import { riskCellStore } from '../storage/riskCellStore';
 import { deviceLogStore } from '../storage/deviceLogStore';
 import { getClientConfig } from '../services/clientConfig';
 import { cell9 } from './geo';
+import { warnedRecently } from './zoneAlerts';
 
 /**
  * On-device geofence check: the SAME state machine as the server (shared deviceCore.js), fed with cached
@@ -27,6 +28,7 @@ async function loadState() {
 
 async function notifyEnter(event) {
   try {
+    if (await warnedRecently()) return; // the zone alert has just said the same thing
     await Notifications.scheduleNotificationAsync({
       content: {
         title: 'You entered a high-risk area',

@@ -44,6 +44,7 @@ router.get('/config/client', (req, res) => {
       timeModifier: riskCfg.timeModifier,
       festivals: riskCfg.festivals.map(({ name, start, end, riskBoost }) => ({ name, start, end, riskBoost })),
     },
+    zones: { enabled: process.env.ZONE_ALERTS !== 'false' }, // switch zone notifications off for every phone
     nearby: { resolution: nearbyCfg.resolution, defaultRadius: nearbyCfg.radius.default },
   });
 });
