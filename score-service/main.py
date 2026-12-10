@@ -20,6 +20,7 @@ from auth import verify_api_key
 from models import ScoreRequest, ScoreResponse, ScoreBreakdown, BatchRequest, BatchResult, BatchResponse, ObservationRequest
 import risk_model
 import store
+from nlp import service as nlp_service
 from hex_data import H3_RESOLUTION
 from score_engine import compute_many, classify_zone
 from calendar_service import refresh_if_old
@@ -41,6 +42,7 @@ async def lifespan(app: FastAPI):
     await init_db()
     await store.init()
     risk_model.current()  # load now, not during the first request
+    nlp_service.warm()  # the language model too, in the background
     refresh_if_old()
     # read the news once at start, so the first real request is not the slow one
     warm_up = asyncio.create_task(asyncio.to_thread(get_news_status))
@@ -77,8 +79,10 @@ def _stale(weather, news_status) -> tuple:
 
 def _inputs(lat, lng, crowd_count, community_reports, solo, weather, news_status, now=None,
             activity=None, baseline=None) -> dict:
-    """The engine's arguments for one place."""
+    """The engine's arguments for one place, plus the topics its verified reports mention."""
+    community_reports, topics = nlp_service.apply_to_reports(community_reports)
     return {
+        "topics": topics,
         "lat": lat, "lng": lng, "crowd_count": crowd_count, "community_reports": community_reports,
         "weather_val": weather[0], "news_status": news_status, "now": now or datetime.now(timezone.utc),
         "stale": _stale(weather, news_status), "solo": solo, "activity": activity, "baseline": baseline,
@@ -87,6 +91,7 @@ def _inputs(lat, lng, crowd_count, community_reports, solo, weather, news_status
 
 def _run_engine(inputs: list) -> list:
     """One engine result per input. If the learned model fails, the hand-set rules answer."""
+    inputs = [{k: v for k, v in one.items() if k != "topics"} for one in inputs]
     try:
         return compute_many(inputs, model=risk_model.current())
     except Exception:
@@ -98,7 +103,11 @@ def _build_response(inputs: dict, result: dict, news_status: dict, replayed: boo
     """Returns (response, feature-log row or None)."""
     final_score, zone, override, alert = _finalise(result, inputs["solo"], news_status)
 
-    reasons = result["reasons"]
+    reasons, highlights = result["reasons"], result["highlights"]
+    # only when the reports actually count towards the score
+    if inputs["topics"] and result["breakdown"]["community_reports"] > 0:
+        said = f"Reports here mention {', '.join(inputs['topics'][:2])}"
+        reasons, highlights = [said, *reasons], [said, *highlights]
     if news_status.get("reason") and news_status["reason"] not in reasons:
         reasons = [news_status["reason"], *reasons]
 
@@ -114,7 +123,7 @@ def _build_response(inputs: dict, result: dict, news_status: dict, replayed: boo
         override=override,
         top_factor=result["top_factor"],
         model=result["model"],
-        highlights=result["highlights"],
+        highlights=highlights,
         alert_score=alert,
     )
 

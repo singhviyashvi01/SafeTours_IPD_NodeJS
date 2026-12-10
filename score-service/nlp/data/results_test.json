@@ -1,0 +1,43 @@
+{
+  "set": "test",
+  "reports": 66,
+  "headlines": 38,
+  "report_rules": {
+    "direction": 0.8181818181818182,
+    "topic": 0.7727272727272727,
+    "danger_read_as_safe": 0,
+    "harmless_read_as_danger": 0,
+    "direction_en": "31/40",
+    "direction_hi": "5/6",
+    "direction_hinglish": "12/14",
+    "direction_mr": "6/6"
+  },
+  "news_keyword_rules": {
+    "real_events_kept": "17/18",
+    "false_alarms": "10/20"
+  },
+  "report_model_only": {
+    "direction": 0.3484848484848485,
+    "topic": 0.36363636363636365,
+    "danger_read_as_safe": 3,
+    "harmless_read_as_danger": 2,
+    "direction_en": "16/40",
+    "direction_hi": "3/6",
+    "direction_hinglish": "2/14",
+    "direction_mr": "2/6"
+  },
+  "report_rules_then_model": {
+    "direction": 0.8484848484848485,
+    "topic": 0.7727272727272727,
+    "danger_read_as_safe": 0,
+    "harmless_read_as_danger": 2,
+    "direction_en": "32/40",
+    "direction_hi": "6/6",
+    "direction_hinglish": "12/14",
+    "direction_mr": "6/6"
+  },
+  "news_rules_then_model": {
+    "real_events_kept": "17/18",
+    "false_alarms": "6/20"
+  }
+}

@@ -65,6 +65,7 @@ function reportsFor(h3Index, byCell, cfg = defaultCfg) {
             verified,
             id: inc._id ? String(inc._id) : undefined,
             category: inc.incidentType,
+            ring, // the service lets report text raise a severity only in the report's own cell
             text: inc.description ? String(inc.description).slice(0, 1000) : undefined,
           });
         }

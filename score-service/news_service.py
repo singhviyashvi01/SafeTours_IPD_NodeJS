@@ -14,6 +14,9 @@ What changed in Phase 1:
     CRITICAL_RADIUS_M of the reported place. Cyclone, tsunami and earthquake stay city-wide.
   - Feeds are cached. If every source fails the result says so instead of looking calm.
 
+Phase 4: a language model may remove a keyword match that is not a current event (nlp/). It never adds
+one, and the publisher and distance rules are unchanged.
+
 Blocking network calls: main.py runs get_news_status() via asyncio.to_thread().
 """
 
@@ -30,6 +33,7 @@ import requests
 import news_rules
 from cache import FeedCache
 from gazetteer import find_places
+from nlp import service as nlp_service
 
 NEWS_URL = "https://newsapi.org/v2/everything"
 NEWS_API_KEY = os.environ.get("NEWS_API_KEY")
@@ -172,6 +176,7 @@ def extract_events(articles: list) -> list:
             "keyword": keyword,
             "critical": keyword in CRITICAL_KEYWORDS,
             "title": title,
+            "text": text,
             "source": article["source"],
             "published": published,
             "places": [{"name": n, "lat": lat, "lng": lng} for n, lat, lng in places],
@@ -252,6 +257,7 @@ def get_news_statuses(points: list, now: datetime | None = None) -> list:
         missing = {"available": False, "stale": False, "hard_cap": False, "delta": 0.0, "reason": None, "events": []}
         return [dict(missing) for _ in points]
     now = now or datetime.now(timezone.utc)
+    events = nlp_service.current_events(events)  # drops court cases, hoaxes, figures of speech
     return [{"available": True, "stale": state == "stale", **evaluate(events, lat, lng, now)} for lat, lng in points]
 
 

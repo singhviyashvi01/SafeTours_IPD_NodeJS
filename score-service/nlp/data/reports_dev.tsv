@@ -1,0 +1,40 @@
+language	direction	aspect	text
+en	raises	transport	Autos are not available outside the station after 11 pm
+en	raises	transport	No bus for the last one hour, people stranded at the stop
+en	raises	lighting	All the street lights on this lane are off
+en	raises	lighting	Very dark under the flyover, cannot see anything
+en	raises	harassment	A group of men were passing comments at women near the gate
+en	raises	harassment	Some guy kept following me till the market
+en	raises	theft	My phone was snatched by two men on a bike
+en	raises	theft	Pickpockets active inside the crowded coach
+en	raises	flooding	Water is knee deep on the main road
+en	raises	crowd	Huge crush at the foot overbridge, people are pushing
+en	raises	violence	Two men are fighting with knives near the bar
+en	raises	accident_fire	Smoke coming out of the ground floor shop
+en	raises	accident_fire	A truck hit a scooter at the junction
+en	raises	police	No police anywhere even at this late hour
+en	lowers	police	Police patrol van is parked here all night now
+en	lowers	lighting	Street lights have been repaired, the lane is bright again
+en	lowers	flooding	Water has drained completely, road is clear
+en	lowers	transport	Plenty of autos available even at midnight
+en	lowers	crowd	Crowd has cleared, the bridge is normal now
+en	lowers	theft	Felt completely safe, no trouble at all
+en	neutral	other	The vada pav stall here is really good
+en	neutral	other	Does anyone know when the shop opens
+en	neutral	other	Test report please ignore
+en	neutral	other	asdf qwerty hello
+hinglish	raises	transport	raat ko yahan auto nahi milta
+hinglish	raises	lighting	poori gali mein andhera hai, light band hai
+hinglish	raises	harassment	kuch ladke ladkiyon ko chhed rahe hain
+hinglish	raises	theft	mera phone chori ho gaya station ke bahar
+hinglish	raises	flooding	road pe bahut paani bhar gaya hai
+hinglish	raises	violence	do log maar peet kar rahe hain, chaku bhi hai
+hinglish	lowers	police	ab police aa gayi hai, sab theek hai
+hinglish	lowers	flooding	paani utar gaya, ab koi dikkat nahi
+hinglish	neutral	other	yahan ki chai bahut mast hai
+hi	raises	lighting	सड़क पर बिल्कुल अंधेरा है
+hi	raises	theft	मेरा पर्स चोरी हो गया
+hi	lowers	police	पुलिस आ गई है, अब सब ठीक है
+mr	raises	flooding	रस्त्यावर खूप पाणी साचले आहे
+mr	raises	harassment	काही मुले महिलांची छेड काढत आहेत
+mr	lowers	lighting	रस्त्यावरचे दिवे आता सुरू झाले आहेत

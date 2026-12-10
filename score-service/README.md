@@ -69,6 +69,18 @@ weekly median when history is patchy). See [ml/README.md](ml/README.md).
 The local file `safetours_service.db` holds the crowd history (8 weeks) and the score log (one row per
 hex per hour, 90 days). No user IDs are stored.
 
+## Report and news text
+
+What a community report says can raise or lower its severity within fixed bounds, and a language model
+removes news keyword matches that are not current events. Download the model once, otherwise only word
+rules are used:
+
+```powershell
+.venv\Scripts\python -m nlp.download_model
+```
+
+Settings, method and test results: [nlp/README.md](nlp/README.md).
+
 ## Reading the answer
 
 | Field | Meaning |
@@ -91,7 +103,7 @@ hex per hour, 90 days). No user IDs are stored.
 
 ## Known limits
 
-- News matching uses rules, so some figures of speech can still slip through (Phase 4 replaces this).
+- News is matched by keywords and then filtered by a language model; some false matches still get through.
 - A news event can only force RED if it names one of the 43 localities in `gazetteer.py`.
 - Calm daytime areas stay GREEN or YELLOW unless there is a confirmed event or a crush.
 - The crowd baseline needs at least 20 active users and three weeks of history; until then it is not used.

@@ -16,6 +16,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 os.environ["HEX_DATA_FILE"] = os.path.join(ROOT, "hex_scores_enriched.json")
 os.environ["SAFETOURS_API_KEY"] = "test-key"  # test value only, never the real one
+os.environ["NLP_MODE"] = "rules"  # tests never load the 1.1 GB model; test_nlp.py fakes it
 
 from fastapi.testclient import TestClient  # noqa: E402
 

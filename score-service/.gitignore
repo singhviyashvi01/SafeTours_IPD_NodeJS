@@ -5,3 +5,5 @@ __pycache__/
 *.db
 hex_scores_enriched.backup.json
 .calendar_cache.json
+# language model, 1.1 GB: python -m nlp.download_model
+nlp_model/

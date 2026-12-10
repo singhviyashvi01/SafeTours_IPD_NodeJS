@@ -1,0 +1,67 @@
+language	direction	aspect	text
+en	raises	transport	Cabs keep cancelling and there is nothing else to go home with
+en	raises	transport	Last local has left and the road outside is empty with no vehicles
+en	raises	transport	Rickshaw drivers refusing to take anyone from here
+en	raises	lighting	The lamp posts near the school have not worked for a week
+en	raises	lighting	Pitch black subway, I had to use my phone torch
+en	raises	lighting	Only one dim bulb in the whole underpass
+en	raises	harassment	A man was staring and then touched me in the queue
+en	raises	harassment	Drunk fellows catcalling girls outside the wine shop
+en	raises	harassment	Someone has been taking photos of women without asking
+en	raises	theft	Chain snatched from an old lady during her morning walk
+en	raises	theft	Our car window was broken and the bag is gone
+en	raises	theft	Be careful of your wallet, a man picked mine in the bus
+en	raises	flooding	Subway is submerged, vehicles are stuck
+en	raises	flooding	Manhole is open and hidden under the rain water
+en	raises	crowd	Platform is so packed that people are almost falling on the tracks
+en	raises	crowd	Procession has blocked everything and people cannot move
+en	raises	violence	A gang is beating up a boy behind the garage
+en	raises	violence	Man waving a sword and shouting at passersby
+en	raises	accident_fire	Cylinder blast in a food cart, flames everywhere
+en	raises	accident_fire	Bike rider lying injured on the road after a collision
+en	raises	police	Police chowki here is always locked and nobody helps
+en	raises	other	Stray dogs chased me twice on this stretch
+en	raises	other	Suspicious man loitering near parked bikes since an hour
+en	raises	other	Man collapsed on the footpath and is not responding
+en	lowers	police	New police booth opened at the corner, feels much better
+en	lowers	police	Constables are checking vehicles here, very reassuring
+en	lowers	lighting	New LED lamps installed, you can see everything clearly
+en	lowers	transport	Buses are running every five minutes till late
+en	lowers	flooding	No waterlogging here today despite the rain
+en	lowers	crowd	Not crowded at all, easy to walk
+en	lowers	accident_fire	Fire has been put out, firemen are leaving
+en	lowers	violence	The fight is over and those men have left
+en	lowers	harassment	Walked here alone at night, nobody bothered me
+en	lowers	theft	Got my lost wallet back with all the money, kind people here
+en	neutral	other	Looking for a flat on rent in this area
+en	neutral	other	The new garden opens at six in the morning
+en	neutral	other	Great discount at the clothes shop today
+en	neutral	other	Which bus goes to the museum from here
+en	neutral	other	Happy birthday to my friend who lives here
+en	neutral	other	The movie at the theatre was boring
+hinglish	raises	transport	koi rickshaw wala aane ko tayyar nahi hai
+hinglish	raises	lighting	streetlight kharab hai kaafi dino se
+hinglish	raises	harassment	ek aadmi mera peecha kar raha tha
+hinglish	raises	theft	bike pe aaye aur gale se chain kheech li
+hinglish	raises	flooding	ghutno tak paani hai, gaadi band pad gayi
+hinglish	raises	crowd	itni bheed hai ki saans lena mushkil hai
+hinglish	raises	violence	yahan jhagda ho raha hai, log pathar maar rahe hain
+hinglish	raises	accident_fire	dukaan mein aag lag gayi hai
+hinglish	raises	police	yahan koi police wala dikhta hi nahi
+hinglish	lowers	lighting	light theek kar di gayi hai
+hinglish	lowers	crowd	ab bheed kam ho gayi hai
+hinglish	lowers	theft	yahan kabhi koi problem nahi hui, safe jagah hai
+hinglish	neutral	other	kal match kitne baje hai
+hinglish	neutral	other	is area mein kiraya kitna hai
+hi	raises	transport	रात में यहाँ कोई ऑटो नहीं मिलता
+hi	raises	harassment	कुछ लोग महिलाओं को परेशान कर रहे हैं
+hi	raises	flooding	सड़क पर पानी भर गया है
+hi	raises	violence	यहाँ दो गुटों में मारपीट हो रही है
+hi	lowers	flooding	पानी उतर गया है, रास्ता साफ है
+hi	neutral	other	यहाँ का खाना बहुत अच्छा है
+mr	raises	lighting	गल्लीतील सर्व दिवे बंद आहेत
+mr	raises	theft	माझा मोबाईल चोरीला गेला
+mr	raises	accident_fire	चौकात मोठा अपघात झाला आहे
+mr	raises	crowd	स्टेशनवर प्रचंड गर्दी आहे
+mr	lowers	police	पोलीस आले आहेत, आता सर्व ठीक आहे
+mr	neutral	other	येथील मिसळ खूप चविष्ट आहे

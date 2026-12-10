@@ -6,6 +6,9 @@ CHANGE LOG (Phase 2): the Node backend now calls this service.
   - A community report may carry `id`, `category` and `text` (not scored yet; Phase 4 reads them).
   - New POST /score/batch scores many places in one call. The response gained `top_factor`.
 
+CHANGE LOG (Phase 4): report text is read (nlp/).
+  - A community report may carry `ring`, so text never raises a report from a neighbouring cell.
+
 CHANGE LOG (Phase 3): one new engine in score_engine.py.
   - A batch cell may carry `activity` (0-1, how busy the places around usually are).
   - The response gained `model`, `highlights` and `alert_score`.
@@ -36,6 +39,7 @@ class CommunityReport(BaseModel):
     id: Optional[str] = Field(None, max_length=64)
     category: Optional[str] = Field(None, max_length=64)
     text: Optional[str] = Field(None, max_length=1000)
+    ring: int = Field(0, ge=0, description="0 = reported in this cell, 1+ = that many cells away")
 
     @field_validator("timestamp")
     @classmethod
