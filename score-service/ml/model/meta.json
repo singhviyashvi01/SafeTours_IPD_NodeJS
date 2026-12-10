@@ -1,0 +1,112 @@
+{
+  "features": [
+    "crime",
+    "time",
+    "community_reports",
+    "crowd",
+    "infra",
+    "weather",
+    "news",
+    "night",
+    "isolation",
+    "far_police",
+    "far_hospital",
+    "festival"
+  ],
+  "boosters": [
+    "gbm_0.txt",
+    "gbm_1.txt",
+    "gbm_2.txt",
+    "gbm_3.txt",
+    "gbm_4.txt"
+  ],
+  "calibration": {
+    "raw": [
+      -4.460203291176587,
+      -0.2494956052482814,
+      1.2827886698592632,
+      2.4582518850170048,
+      4.801765345334785
+    ],
+    "score": [
+      5.0,
+      30.0,
+      55.0,
+      75.0,
+      95.0
+    ]
+  },
+  "crowd_reference": [
+    [
+      0.1,
+      0.0
+    ],
+    [
+      0.1,
+      0.0
+    ],
+    [
+      0.275,
+      0.0
+    ],
+    [
+      0.5,
+      0.0
+    ],
+    [
+      0.1,
+      0.5
+    ],
+    [
+      0.1,
+      0.7
+    ],
+    [
+      0.28,
+      0.8
+    ],
+    [
+      0.7,
+      1.0
+    ]
+  ],
+  "report": {
+    "data": "synthetic",
+    "comparisons": 2500,
+    "cross_validation": {
+      "plain weighted mean": {
+        "accuracy": 0.746
+      },
+      "hand-set rules": {
+        "accuracy": 0.774
+      },
+      "logistic (Bradley-Terry)": {
+        "accuracy": 0.787,
+        "log_loss": 0.457
+      },
+      "gradient boosting": {
+        "accuracy": 0.782,
+        "log_loss": 0.463
+      }
+    },
+    "zone_fit": {
+      "same_zone": 0.781,
+      "within_one_zone": 0.996
+    },
+    "monotonicity_violations": 0,
+    "feature_importance": {
+      "crime": 0.315,
+      "night": 0.181,
+      "time": 0.097,
+      "isolation": 0.09,
+      "community_reports": 0.075,
+      "crowd": 0.057,
+      "infra": 0.055,
+      "far_police": 0.049,
+      "weather": 0.045,
+      "news": 0.021,
+      "far_hospital": 0.016,
+      "festival": 0.0
+    }
+  }
+}

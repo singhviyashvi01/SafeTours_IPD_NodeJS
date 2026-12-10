@@ -1,15 +1,18 @@
 """
-The situations used to judge engine v2, for the team to approve.
+The situations used to judge the risk engine, for the team to approve.
 
     .venv\\Scripts\\python scenarios.py
 
 Each row names a real hex, the conditions, and the zone we expect. Weather, news, crowd and reports
 are fixed values here, so the output is the same on every run and needs no network.
+
+Two columns: the trained model, which never saw this list and is what the service uses, and the hand-set
+rules it falls back to (the expected zones were calibrated with these).
 """
 
 from datetime import datetime, timedelta, timezone
 
-import engine_v2
+import risk_model
 import score_engine
 from models import CommunityReport
 
@@ -58,34 +61,36 @@ SCENARIOS = [
 ]
 
 
-def run(scenario):
-    """(v1 result, v2 result) for one scenario."""
-    c, (lat, lng), now = scenario["conditions"], scenario["place"], scenario["now"]
-    weather, listed = c.get("weather", CLEAR), c.get("reports", [])
-    old = score_engine.compute_score(lat, lng, c.get("crowd"), listed, weather, 0.0, now=now)
-    new = engine_v2.compute(
-        lat, lng, c.get("crowd"), listed, weather, {"available": True, "delta": 0.0}, now=now,
-        activity=c.get("activity"), baseline=c.get("baseline"),
+def run(scenario, model=None):
+    """The engine's result for one scenario; without a model the hand-set rules answer."""
+    c, (lat, lng) = scenario["conditions"], scenario["place"]
+    return score_engine.compute_score(
+        lat, lng, c.get("crowd"), c.get("reports", []), c.get("weather", CLEAR), {"available": True, "delta": 0.0},
+        now=scenario["now"], activity=c.get("activity"), baseline=c.get("baseline"), model=model,
     )
-    return old, new
 
 
 def main():
-    def show(r):
-        return "UNKNOWN" if r["score"] is None else f"{r['score']:5.1f} {r['zone']}"
-
-    print(f"{'Situation':44} {'Expected':14} {'Today (v1)':13} {'New (v2)':13}      Why (v2)")
-    print("-" * 140)
-    wrong = 0
+    model = risk_model.current()
+    print(f"{'Situation':44} {'Expected':14} {'Learned':16} {'Rules':16} Why (learned)")
+    print("-" * 130)
+    right = {"learned": 0, "rules": 0}
     for s in SCENARIOS:
-        old, new = run(s)
-        ok = new["zone"] in s["expected"]
-        wrong += not ok
-        why = (new.get("highlights") or ["-"])[0]
+        results = {"learned": run(s, model), "rules": run(s)}
+        marks = {}
+        for name, r in results.items():
+            ok = r["zone"] in s["expected"]
+            right[name] += ok
+            shown = "UNKNOWN" if r["score"] is None else f"{r['score']:5.1f} {r['zone']}"
+            marks[name] = f"{shown:13}{'' if ok else '*'}"
+        why = (results["learned"].get("highlights") or ["-"])[0]
         expected = "/".join(sorted(s["expected"], key=["UNKNOWN", "GREEN", "YELLOW", "ORANGE", "RED"].index))
-        print(f"{s['name']:44} {expected:14} {show(old):13} {show(new):13} {'ok ' if ok else 'NO '}  {why}")
-    print("-" * 140)
-    print(f"{len(SCENARIOS) - wrong} of {len(SCENARIOS)} match the expected zone.")
+        print(f"{s['name']:44} {expected:14} {marks['learned']:16} {marks['rules']:16} {why}")
+    print("-" * 130)
+    print(f"Matching the expected zone: learned {right['learned']} of {len(SCENARIOS)}, "
+          f"rules {right['rules']} of {len(SCENARIOS)}  (* = different zone)")
+    if model is None:
+        print("The learned model is not loaded: both columns show the rules.")
 
 
 if __name__ == "__main__":

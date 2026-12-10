@@ -134,11 +134,11 @@ test('a cell the service has no data for is left to the Node engine', async () =
   assert.equal(out.down, false);
 });
 
-test('usual busyness is passed on, and v2 highlights and alert score come back', async () => {
+test('usual busyness is passed on, and highlights and alert score come back', async () => {
   const { service, calls } = fakes();
   await service.scoreCells([{ h3Index: CELL, ...BANDRA, activity: 0.4 }], { now: NOW });
   assert.equal(calls[0].body.cells[0].activity, 0.4);
-  const r = toResult(answer(CELL, { engine: 'v2', highlights: ['Late at night with few people around'], alert_score: 45 }), { now: NOW });
+  const r = toResult(answer(CELL, { model: 'gbm', highlights: ['Late at night with few people around'], alert_score: 45 }), { now: NOW });
   assert.equal(r.alertScore, 45);
   assert.equal(r.notes[0], 'Late at night with few people around');
 });

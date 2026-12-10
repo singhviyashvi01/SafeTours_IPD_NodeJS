@@ -130,8 +130,8 @@ function toResult(answer, { ownReports = 0, now = new Date(), newsItems = [] } =
 
   const notes = [];
   if (answer.override) notes.push(answer.override);
-  // engine v2 names the event or combination that raised the score
-  else if (answer.engine === 'v2' && answer.highlights.length) notes.push(...answer.highlights.slice(0, 2));
+  // the service names the event or combination that raised the score
+  else if (answer.highlights?.length) notes.push(...answer.highlights.slice(0, 2));
   else if (breakdown.news.score > 0 && answer.reasons[0]) notes.push(answer.reasons[0]);
   if (ownReports > 0 && breakdown.community.score === 0) {
     notes.push('Reports here do not count until another user confirms them');
@@ -140,7 +140,7 @@ function toResult(answer, { ownReports = 0, now = new Date(), newsItems = [] } =
   return {
     engine: 'score-service',
     totalRisk: answer.score,
-    alertScore: answer.alert_score ?? null, // v2 only: a little higher when data is thin
+    alertScore: answer.alert_score ?? null, // a little higher than the score when data is thin
     level: answer.zone,
     override: answer.override || null,
     notes,

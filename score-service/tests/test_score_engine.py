@@ -1,5 +1,5 @@
 """
-Tests of engine v2, the crowd baseline, the local store and the engine modes. No network.
+Tests of the risk engine, the crowd baseline, the local store and the service around them. No network.
 """
 
 import asyncio
@@ -22,29 +22,27 @@ from fastapi.testclient import TestClient  # noqa: E402
 import ahp  # noqa: E402
 import crowd_model  # noqa: E402
 import db  # noqa: E402
-import engine_v2  # noqa: E402
 import main  # noqa: E402
 import scenarios as sc  # noqa: E402
 import score_engine  # noqa: E402
-import shadow_report  # noqa: E402
 import store  # noqa: E402
 from models import CommunityReport  # noqa: E402
 
 CALM = {"available": True, "delta": 0.0}
 
 
-def v2(**over):
+def rules(**over):
     args = {"lat": sc.BANDRA[0], "lng": sc.BANDRA[1], "crowd_count": None, "community_reports": [],
             "weather_val": 10.0, "news_status": CALM, "now": sc.NOON}
     args.update(over)
-    return engine_v2.compute(**args)
+    return score_engine.compute_score(**args)
 
 
 class Scenarios(unittest.TestCase):
     def test_every_scenario_lands_in_its_expected_zone(self):
         for s in sc.SCENARIOS:
-            _old, new = sc.run(s)
-            self.assertIn(new["zone"], s["expected"], f"{s['name']}: {new['score']}")
+            got = sc.run(s)  # the hand-set rules: the expected zones were set with them
+            self.assertIn(got["zone"], s["expected"], f"{s['name']}: {got['score']}")
 
 
 class Properties(unittest.TestCase):
@@ -57,7 +55,7 @@ class Properties(unittest.TestCase):
             weather, delta = rng.uniform(0, 100), rng.choice([0.0, 0.1, 0.2])
             listed = sc.reports(now, witnesses=rng.randint(0, 2))
             solo = rng.random() < 0.5
-            base = v2(lat=lat, lng=lng, now=now, weather_val=weather, community_reports=listed,
+            base = rules(lat=lat, lng=lng, now=now, weather_val=weather, community_reports=listed,
                       news_status={"delta": delta}, activity=0.5)
             for worse in (
                 {"weather_val": min(100.0, weather + rng.uniform(1, 30))},
@@ -67,29 +65,26 @@ class Properties(unittest.TestCase):
             ):
                 args = {"lat": lat, "lng": lng, "now": now, "weather_val": weather, "community_reports": listed,
                         "news_status": {"delta": delta}, "activity": 0.5, **worse}
-                self.assertGreaterEqual(v2(**args)["score"], base["score"] - 0.01, worse)
+                self.assertGreaterEqual(rules(**args)["score"], base["score"] - 0.01, worse)
 
     def test_scores_stay_between_0_and_100(self):
-        worst = v2(lat=sc.REMOTE[0], lng=sc.REMOTE[1], now=sc.ONE_AM, weather_val=100.0, crowd_count=500, solo=True,
+        worst = rules(lat=sc.REMOTE[0], lng=sc.REMOTE[1], now=sc.ONE_AM, weather_val=100.0, crowd_count=500, solo=True,
                    community_reports=sc.reports(sc.ONE_AM, "Fire", 5, 20), news_status={"delta": 0.3, "unconfirmed_critical": True})
         self.assertTrue(90 < worst["score"] <= 100)
 
-    def test_weights_are_the_team_weights(self):
-        self.assertIs(engine_v2.WEIGHTS, score_engine.WEIGHTS)
-
     def test_one_witness_counts_less_than_three(self):
-        one = v2(community_reports=sc.reports(sc.NOON, witnesses=1))
-        three = v2(community_reports=sc.reports(sc.NOON, witnesses=3))
+        one = rules(community_reports=sc.reports(sc.NOON, witnesses=1))
+        three = rules(community_reports=sc.reports(sc.NOON, witnesses=3))
         self.assertLess(one["score"], three["score"])
 
     def test_thin_data_lowers_confidence_and_raises_the_alert_score(self):
-        full = v2(crowd_count=10, baseline=sc.USUAL_30)
-        thin = v2(weather_val=None)
+        full = rules(crowd_count=10, baseline=sc.USUAL_30)
+        thin = rules(weather_val=None)
         self.assertLess(thin["confidence"], full["confidence"])
         self.assertGreater(thin["alert_score"] - thin["score"], full["alert_score"] - full["score"])
 
     def test_missing_data_is_not_invented(self):
-        got = v2(weather_val=None, news_status={"available": False})
+        got = rules(weather_val=None, news_status={"available": False})
         self.assertEqual(sorted(got["unavailable"]), ["crowd", "news", "weather"])
 
 
@@ -132,23 +127,22 @@ class Storage(unittest.TestCase):
         self.assertEqual(list(got), ["hexA"])
         self.assertEqual((got["hexA"]["expected"], got["hexA"]["weeks"]), (12.0, 4))
 
-    def test_feature_log_keeps_one_row_per_hex_and_hour(self):
+    def test_score_log_keeps_one_row_per_hex_and_hour(self):
         async def go():
-            row = ("hexA", sc.NOON, 20.0, "GREEN", 40.0, "YELLOW", {"night": 0})
+            row = ("hexA", sc.NOON, 40.0, "YELLOW", "gbm", {"night": 0})
             await store.log_features([row])
             await store.log_features([row])
             async with db.get_db() as conn:
-                async with conn.execute("SELECT v1, v1_zone, v2, v2_zone, features FROM feature_log") as cursor:
+                async with conn.execute("SELECT score, zone, model, features FROM score_log") as cursor:
                     return await cursor.fetchall()
 
         rows = asyncio.run(go())
         self.assertEqual(len(rows), 1)
-        summary = shadow_report.summarise(rows)
-        self.assertEqual((summary["higher"], summary["same_zone"]), (1, 0))
-        self.assertEqual(json.loads(rows[0][4]), {"night": 0})
+        self.assertEqual(rows[0][:3], (40.0, "YELLOW", "gbm"))
+        self.assertEqual(json.loads(rows[0][3]), {"night": 0})
 
 
-class Modes(unittest.TestCase):
+class Service(unittest.TestCase):
     CALM = test_baseline.Endpoint.CALM
 
     def setUp(self):
@@ -173,31 +167,25 @@ class Modes(unittest.TestCase):
     def logged(self):
         async def go():
             async with db.get_db() as conn:
-                async with conn.execute("SELECT COUNT(*) FROM feature_log") as cursor:
+                async with conn.execute("SELECT COUNT(*) FROM score_log") as cursor:
                     return (await cursor.fetchone())[0]
         return asyncio.run(go())
 
-    def in_mode(self, mode):
-        with mock.patch.object(main, "ENGINE_MODE", mode):
-            return self.post().json()
-
-    def test_shadow_serves_v1_and_logs_v2(self):
-        old, shadow = self.in_mode("v1"), self.in_mode("shadow")
-        self.assertEqual((shadow["score"], shadow["zone"], shadow["engine"]), (old["score"], old["zone"], "v1"))
-        self.assertIsNone(old["shadow"])
-        self.assertIsNotNone(shadow["shadow"]["score"])
+    def test_the_learned_model_answers_and_is_logged(self):
+        got = self.post().json()
+        self.assertEqual(got["model"], "gbm")
+        self.assertIsNotNone(got["alert_score"])
         self.assertEqual(self.logged(), 1)
 
-    def test_v2_mode_serves_v2(self):
-        shadow, new = self.in_mode("shadow"), self.in_mode("v2")
-        self.assertEqual((new["engine"], new["score"]), ("v2", shadow["shadow"]["score"]))
-        self.assertIsNotNone(new["alert_score"])
+    def test_a_failing_model_falls_back_to_the_rules(self):
+        class Broken:
+            def predict(self, *args, **kwargs):
+                raise ValueError("boom")
 
-    def test_a_failing_v2_never_breaks_scoring(self):
-        with mock.patch.object(main.engine_v2, "compute", side_effect=ValueError("boom")), \
+        with mock.patch.object(main.risk_model, "current", return_value=Broken()), \
                 self.assertLogs("score-service", "ERROR"):
-            got = self.in_mode("v2")
-        self.assertEqual(got["engine"], "v1")
+            got = self.post().json()
+        self.assertEqual(got["model"], "rules")
         self.assertIsNotNone(got["score"])
 
     def test_observations_are_stored_and_protected(self):

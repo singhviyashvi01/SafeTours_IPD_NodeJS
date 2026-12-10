@@ -18,10 +18,10 @@ import h3
 from fastapi import BackgroundTasks, FastAPI, Depends
 from auth import verify_api_key
 from models import ScoreRequest, ScoreResponse, ScoreBreakdown, BatchRequest, BatchResult, BatchResponse, ObservationRequest
-import engine_v2
+import risk_model
 import store
 from hex_data import H3_RESOLUTION
-from score_engine import compute_score, classify_zone
+from score_engine import compute_many, classify_zone
 from calendar_service import refresh_if_old
 from weather_service import get_weather, weather_area
 from news_service import get_news_status, get_news_statuses
@@ -31,11 +31,6 @@ from db import init_db
 # weights and never touching crowd_score(), per locked decision.
 SOLO_MULTIPLIER = 1.08
 
-# v1: the old engine only.  shadow: users get v1, v2 runs beside it and is logged.  v2: users get v2.
-ENGINE_MODES = ("v1", "shadow", "v2")
-ENGINE_MODE = (os.getenv("RISK_ENGINE") or "shadow").strip().lower()
-if ENGINE_MODE not in ENGINE_MODES:
-    raise RuntimeError(f"RISK_ENGINE must be one of {', '.join(ENGINE_MODES)}")
 # crowd history only counts when at least this many users were active (same name as in the backend)
 CROWD_MIN_ACTIVE_USERS = int(os.getenv("CROWD_MIN_ACTIVE_USERS") or 20)
 
@@ -45,6 +40,7 @@ log = logging.getLogger("score-service")
 async def lifespan(app: FastAPI):
     await init_db()
     await store.init()
+    risk_model.current()  # load now, not during the first request
     refresh_if_old()
     # read the news once at start, so the first real request is not the slow one
     warm_up = asyncio.create_task(asyncio.to_thread(get_news_status))
@@ -61,7 +57,7 @@ async def health():
 
 
 def _finalise(result: dict, solo: bool, news_status: dict) -> tuple:
-    """The two rules applied on top of either engine: solo traveller, confirmed critical event."""
+    """The two rules applied on top of the engine: solo traveller, confirmed critical event."""
     score, zone, override = result["score"], result["zone"], None
     alert = result.get("alert_score")
     if solo and score is not None:
@@ -74,44 +70,33 @@ def _finalise(result: dict, solo: bool, news_status: dict) -> tuple:
     return score, zone, override, alert
 
 
-def _build_response(lat, lng, crowd_count, community_reports, solo, weather, news_status, now=None,
-                    activity=None, baseline=None):
+def _stale(weather, news_status) -> tuple:
+    flags = (("weather", weather[1]), ("news", news_status.get("stale")))
+    return tuple(name for name, is_stale in flags if is_stale)
+
+
+def _inputs(lat, lng, crowd_count, community_reports, solo, weather, news_status, now=None,
+            activity=None, baseline=None) -> dict:
+    """The engine's arguments for one place."""
+    return {
+        "lat": lat, "lng": lng, "crowd_count": crowd_count, "community_reports": community_reports,
+        "weather_val": weather[0], "news_status": news_status, "now": now or datetime.now(timezone.utc),
+        "stale": _stale(weather, news_status), "solo": solo, "activity": activity, "baseline": baseline,
+    }
+
+
+def _run_engine(inputs: list) -> list:
+    """One engine result per input. If the learned model fails, the hand-set rules answer."""
+    try:
+        return compute_many(inputs, model=risk_model.current())
+    except Exception:
+        log.exception("learned model failed, using the hand-set rules")
+        return compute_many(inputs)
+
+
+def _build_response(inputs: dict, result: dict, news_status: dict, replayed: bool = False):
     """Returns (response, feature-log row or None)."""
-    weather_val, weather_stale = weather
-    stale = tuple(
-        name for name, is_stale in (("weather", weather_stale), ("news", news_status.get("stale"))) if is_stale
-    )
-    moment = now or datetime.now(timezone.utc)
-
-    old = compute_score(
-        lat=lat,
-        lng=lng,
-        crowd_count=crowd_count,
-        community_reports=community_reports,
-        weather_val=weather_val,
-        news_delta=news_status["delta"] if news_status.get("available", True) else None,
-        now=moment,
-        stale=stale,
-    )
-    old_final = _finalise(old, solo, news_status)
-
-    new, new_final = None, None
-    if ENGINE_MODE != "v1":
-        try:
-            new = engine_v2.compute(
-                lat, lng, crowd_count, community_reports, weather_val, news_status, now=moment, stale=stale,
-                solo=solo, activity=activity, baseline=baseline,
-            )
-            new_final = _finalise(new, solo, news_status)
-        except Exception:
-            if ENGINE_MODE == "v2":
-                log.exception("engine v2 failed, serving v1")
-            else:
-                log.exception("engine v2 failed in shadow")
-            new = None
-
-    serve_new = ENGINE_MODE == "v2" and new is not None
-    result, (final_score, zone, override, alert) = (new, new_final) if serve_new else (old, old_final)
+    final_score, zone, override, alert = _finalise(result, inputs["solo"], news_status)
 
     reasons = result["reasons"]
     if news_status.get("reason") and news_status["reason"] not in reasons:
@@ -128,16 +113,15 @@ def _build_response(lat, lng, crowd_count, community_reports, solo, weather, new
         reasons=reasons,
         override=override,
         top_factor=result["top_factor"],
-        engine="v2" if serve_new else "v1",
-        highlights=result.get("highlights", []),
-        alert_score=alert if serve_new else None,
-        shadow={"score": new_final[0], "zone": new_final[1]} if ENGINE_MODE == "shadow" and new else None,
+        model=result["model"],
+        highlights=result["highlights"],
+        alert_score=alert,
     )
 
     row = None
-    if now is None and new is not None and new["features"] is not None:  # replayed times are not logged
-        row = (h3.latlng_to_cell(lat, lng, H3_RESOLUTION), moment, old_final[0], old_final[1],
-               new_final[0], new_final[1], new["features"])
+    if not replayed and result["features"] is not None:  # replayed times are not logged
+        cell = h3.latlng_to_cell(inputs["lat"], inputs["lng"], H3_RESOLUTION)
+        row = (cell, inputs["now"], final_score, zone, result["model"], result["features"])
     return response, row
 
 
@@ -150,7 +134,7 @@ async def _log(rows: list) -> None:
 
 async def _baselines(points: list, now: datetime) -> dict:
     """hex -> crowd baseline for the (lat, lng) points; empty when there is no history yet."""
-    if ENGINE_MODE == "v1" or not points:
+    if not points:
         return {}
     try:
         cells = [h3.latlng_to_cell(lat, lng, H3_RESOLUTION) for lat, lng in points]
@@ -178,10 +162,9 @@ async def score(req: ScoreRequest, background: BackgroundTasks):
         asyncio.to_thread(get_news_status, req.lat, req.lng),
     )
     found = await _baselines([(req.lat, req.lng)] if req.crowd_count is not None else [], datetime.now(timezone.utc))
-    response, row = _build_response(
-        req.lat, req.lng, req.crowd_count, req.community_reports, req.solo, weather, news_status,
-        baseline=found.get(h3.latlng_to_cell(req.lat, req.lng, H3_RESOLUTION)),
-    )
+    inputs = _inputs(req.lat, req.lng, req.crowd_count, req.community_reports, req.solo, weather, news_status,
+                     baseline=found.get(h3.latlng_to_cell(req.lat, req.lng, H3_RESOLUTION)))
+    response, row = _build_response(inputs, _run_engine([inputs])[0], news_status)
     background.add_task(_log, [row])
     return response
 
@@ -213,12 +196,14 @@ async def score_batch(req: BatchRequest, background: BackgroundTasks):
 
     def build():
         results, rows = [], []
-        for cell, area, news_status in zip(req.cells, area_of, news_list):
-            response, row = _build_response(
-                cell.lat, cell.lng, cell.crowd_count, cell.community_reports, req.solo,
-                weather_by_area[area], news_status, now=at, activity=cell.activity,
-                baseline=found.get(h3.latlng_to_cell(cell.lat, cell.lng, H3_RESOLUTION)) if found else None,
-            )
+        inputs = [
+            _inputs(c.lat, c.lng, c.crowd_count, c.community_reports, req.solo, weather_by_area[area], news_status,
+                    now=at, activity=c.activity,
+                    baseline=found.get(h3.latlng_to_cell(c.lat, c.lng, H3_RESOLUTION)) if found else None)
+            for c, area, news_status in zip(req.cells, area_of, news_list)
+        ]
+        for cell, one, result, news_status in zip(req.cells, inputs, _run_engine(inputs), news_list):
+            response, row = _build_response(one, result, news_status, replayed=at is not None)
             results.append(BatchResult(id=cell.id, **response.model_dump()))
             rows.append(row)
         return results, rows

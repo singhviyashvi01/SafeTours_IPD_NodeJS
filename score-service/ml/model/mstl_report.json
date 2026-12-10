@@ -1,0 +1,44 @@
+{
+  "data": "synthetic",
+  "stations": 12,
+  "methods": {
+    "weekly median": {
+      "error": 0.10446265612366827,
+      "precision": 0.1089104248417136,
+      "false_alarm_rate": 0.15064142945953754,
+      "recall_surge": 0.9880952380952381,
+      "recall_disruption": 0.9814814814814815,
+      "recall_slow_buildup": 0.432797619047619,
+      "at_5_percent_false_alarms": {
+        "recall_surge": 0.9761904761904763,
+        "recall_disruption": 0.8646464646464646,
+        "recall_slow_buildup": 0.13125
+      }
+    },
+    "MSTL": {
+      "error": 0.10587963453331789,
+      "precision": 0.12402311365404182,
+      "false_alarm_rate": 0.07288339084766131,
+      "recall_surge": 1.0,
+      "recall_disruption": 0.8053872053872054,
+      "recall_slow_buildup": 0.22946428571428573,
+      "at_5_percent_false_alarms": {
+        "recall_surge": 1.0,
+        "recall_disruption": 0.7549242424242425,
+        "recall_slow_buildup": 0.1436904761904762
+      }
+    }
+  },
+  "cusum": {
+    "slack": 1.0,
+    "alarm": 8.0,
+    "on_tuning_stations": {
+      "recall_slow_buildup": 0.5952380952380952,
+      "false_alarm_rate": 0.058384217942696104
+    },
+    "on_test_stations": {
+      "recall_slow_buildup": 0.5031565656565656,
+      "false_alarm_rate": 0.05799104946226481
+    }
+  }
+}

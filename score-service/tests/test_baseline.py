@@ -9,7 +9,6 @@ No network is used: weather, news and calendar calls are replaced with fakes.
 import os
 import sys
 import unittest
-from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from unittest import mock
 
@@ -27,6 +26,7 @@ import hex_data  # noqa: E402
 import main  # noqa: E402
 import new_scores  # noqa: E402
 import news_service  # noqa: E402
+import risk_model  # noqa: E402
 import score_engine  # noqa: E402
 import time_service  # noqa: E402
 import weather_service  # noqa: E402
@@ -290,27 +290,27 @@ class Endpoint(unittest.TestCase):
         body = self.post().json()
         self.assertEqual(set(body), {"score", "zone", "breakdown", "fallback", "confidence",
                                      "unavailable", "stale", "reasons", "override", "top_factor",
-                                     "engine", "highlights", "alert_score", "shadow"})
+                                     "model", "highlights", "alert_score"})
         self.assertEqual(set(body["breakdown"]), set(score_engine.WEIGHTS))
 
-    def test_with_all_data_the_total_is_the_weighted_sum(self):
+    def test_with_all_data_there_is_a_score_and_high_confidence(self):
         body = self.post().json()
-        expected = sum(body["breakdown"][f] * w for f, w in score_engine.WEIGHTS.items())
-        self.assertAlmostEqual(body["score"], expected, places=1)
-        self.assertEqual((body["confidence"], body["unavailable"]), (1.0, []))
+        self.assertTrue(0 <= body["score"] <= 100)
+        self.assertEqual(body["zone"], score_engine.classify_zone(body["score"]))
+        self.assertGreaterEqual(body["alert_score"], body["score"])
+        # a live user count is trusted a little less than the other feeds
+        self.assertEqual((body["confidence"], body["unavailable"]), (0.96, []))
 
     def test_missing_weather_is_left_out_not_invented(self):
         self.weather.return_value = (None, False)
         body = self.post().json()
-        rest = {f: w for f, w in score_engine.WEIGHTS.items() if f != "weather"}
-        expected = sum(body["breakdown"][f] * w for f, w in rest.items()) / sum(rest.values())
-        self.assertAlmostEqual(body["score"], expected, places=1)
-        self.assertEqual((body["unavailable"], body["confidence"]), (["weather"], 0.92))
+        self.assertIsNone(body["breakdown"]["weather"])
+        self.assertEqual((body["unavailable"], body["confidence"]), (["weather"], 0.88))
 
     def test_stale_data_lowers_confidence(self):
         self.weather.return_value = (20.0, True)
         body = self.post().json()
-        self.assertEqual((body["stale"], body["confidence"]), (["weather"], 0.96))
+        self.assertEqual((body["stale"], body["confidence"]), (["weather"], 0.92))
 
     def test_outside_the_data_area_is_unknown(self):
         body = self.post(at=DELHI, solo=True).json()
@@ -357,16 +357,14 @@ class Endpoint(unittest.TestCase):
         self.assertEqual(self.post(crowd_count=-1).status_code, 422)
 
 
-class LeftForPhase3(unittest.TestCase):
+class CalmNoon(unittest.TestCase):
     def test_calm_noon_never_reaches_orange(self):
-        zones = Counter()
-        for h in hex_data.HEX_LOOKUP.values():
-            total = sum(score_engine.WEIGHTS[k] * v for k, v in {
-                "crime": score_engine.crime_score(h["lat"], h["lng"]), "time": 20.0, "community_reports": 0.0,
-                "crowd": 70.0, "infra": score_engine.infra_score(h["lat"], h["lng"]), "weather": 10.0, "news": 0.0,
-            }.items())
-            zones[score_engine.classify_zone(total)] += 1
-        self.assertEqual(set(zones), {"GREEN", "YELLOW"})
+        calm = {"available": True, "delta": 0.0}
+        requests = [{"lat": h["lat"], "lng": h["lng"], "crowd_count": None, "community_reports": [],
+                     "weather_val": 10.0, "news_status": calm, "now": NOON_IST} for h in hex_data.HEX_LOOKUP.values()]
+        for model in (risk_model.current(), None):
+            zones = {r["zone"] for r in score_engine.compute_many(requests, model=model)}
+            self.assertEqual(zones, {"GREEN", "YELLOW"})
 
 
 if __name__ == "__main__":
