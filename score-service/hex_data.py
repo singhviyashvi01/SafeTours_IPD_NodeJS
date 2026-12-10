@@ -8,9 +8,8 @@ pattern (built from build_infra_scores.py's output: hex_scores_enriched.json).
 ASSUMPTION: resolution 9 was the old service's H3_RESOLUTION. If your real
 cell resolution differs, change H3_RESOLUTION below.
 
-If the data file is missing, import still succeeds with an empty lookup —
-crime_score()/infra_score() fall back to neutral defaults rather than
-crashing the service on startup.
+If the data file is missing, import still succeeds with an empty lookup:
+crime and infra are then reported as unavailable (and the zone as UNKNOWN).
 """
 
 import json
@@ -18,7 +17,7 @@ import os
 import h3
 
 H3_RESOLUTION = 9
-_HEX_FILE = os.getenv("HEX_DATA_FILE", "hex_scores_enriched.json")
+_HEX_FILE = os.getenv("HEX_DATA_FILE") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "hex_scores_enriched.json")
 
 
 def _load_hex_lookup() -> dict:

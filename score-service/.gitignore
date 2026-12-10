@@ -4,3 +4,4 @@ __pycache__/
 .venv/
 *.db
 hex_scores_enriched.backup.json
+.calendar_cache.json

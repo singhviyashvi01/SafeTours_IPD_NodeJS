@@ -9,6 +9,9 @@ Deliberately NOT merged with news delta here (old code did
 tangled two of the new engine's separate 7-factor weights together).
 Per the locked weighting, weather and news are independent factors now.
 
+Readings are cached per area (H3 resolution 6, a few km across) for 10 minutes. A failed call returns
+the last reading for up to an hour, marked stale; after that the score is None ("unavailable").
+
 NOTE: uses `requests`, which blocks. Call this via asyncio.to_thread()
 from main.py — never await it directly. Same reasoning as db.py's
 aiosqlite-only rule: a blocking network call inside an async route stalls
@@ -16,7 +19,12 @@ every other request on this event loop.
 """
 
 import os
+
+import h3
 import requests
+
+from cache import FeedCache
+
 OWM_URL = "https://api.openweathermap.org/data/2.5/weather"
 OWM_API_KEY = os.environ.get("OWM_API_KEY")
 
@@ -35,31 +43,40 @@ CONDITION_SCORE = {
 }
 
 
-def get_weather_score(lat: float, lng: float) -> float:
-    """Returns 0-100. Falls back to neutral 50.0 on any API failure so the
-    rest of the score doesn't break if OWM is unreachable or times out."""
-    try:
-        resp = requests.get(
-            OWM_URL,
-            params={"lat": lat, "lon": lng, "appid": OWM_API_KEY, "units": "metric"},
-            timeout=5,
-        )
-        resp.raise_for_status()
-        data = resp.json()
+WEATHER_CELL_RESOLUTION = 6
+WEATHER_CACHE_SECONDS = 10 * 60
+WEATHER_MAX_STALE_SECONDS = 60 * 60
 
-        condition_id = data["weather"][0]["id"]
-        temp_c = data["main"]["temp"]
-        wind_mps = data["wind"]["speed"]
-        visibility_m = data.get("visibility", 10000)
+_cache = FeedCache("weather", WEATHER_CACHE_SECONDS, WEATHER_MAX_STALE_SECONDS)
 
-        base = CONDITION_SCORE.get(condition_id, 0.3)  # unknown code -> mild caution
 
-        heat_penalty = 0.15 if temp_c >= 42 else 0.08 if temp_c >= 38 else 0.0
-        visibility_penalty = 0.15 if visibility_m < 500 else 0.08 if visibility_m < 1000 else 0.0
-        wind_penalty = 0.15 if wind_mps >= 20 else 0.08 if wind_mps >= 15 else 0.0
+def get_weather(lat: float, lng: float) -> tuple[float | None, bool]:
+    """Returns (score 0-100 or None, is_stale)."""
+    cell = h3.latlng_to_cell(lat, lng, WEATHER_CELL_RESOLUTION)
+    score, state = _cache.get(cell, lambda: fetch_weather_score(lat, lng))
+    return score, state == "stale"
 
-        final = min(1.0, base + heat_penalty + visibility_penalty + wind_penalty)
-        return round(final * 100, 2)
 
-    except requests.exceptions.RequestException:
-        return 50.0
+def fetch_weather_score(lat: float, lng: float) -> float:
+    """One live reading, 0-100. Raises on any failure or unreadable reply."""
+    resp = requests.get(
+        OWM_URL,
+        params={"lat": lat, "lon": lng, "appid": OWM_API_KEY, "units": "metric"},
+        timeout=5,
+    )
+    resp.raise_for_status()
+    data = resp.json()
+
+    condition_id = data["weather"][0]["id"]
+    temp_c = data["main"]["temp"]
+    wind_mps = data["wind"]["speed"]
+    visibility_m = data.get("visibility", 10000)
+
+    base = CONDITION_SCORE.get(condition_id, 0.3)  # unknown code -> mild caution
+
+    heat_penalty = 0.15 if temp_c >= 42 else 0.08 if temp_c >= 38 else 0.0
+    visibility_penalty = 0.15 if visibility_m < 500 else 0.08 if visibility_m < 1000 else 0.0
+    wind_penalty = 0.15 if wind_mps >= 20 else 0.08 if wind_mps >= 15 else 0.0
+
+    final = min(1.0, base + heat_penalty + visibility_penalty + wind_penalty)
+    return round(final * 100, 2)

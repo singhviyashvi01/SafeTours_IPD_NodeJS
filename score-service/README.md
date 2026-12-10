@@ -1,7 +1,8 @@
 # SafeTours score service
 
 FastAPI service that turns a location, the community reports and the crowd count into a risk score
-(0-100) and a zone (GREEN / YELLOW / ORANGE / RED). The Node backend does not call it yet (Phase 2).
+(0-100) and a zone (GREEN / YELLOW / ORANGE / RED / UNKNOWN). The Node backend does not call it yet
+(Phase 2).
 
 All commands run in PowerShell from this folder.
 
@@ -20,8 +21,6 @@ Copy `.env.example` to `.env` and fill in the three values. `.env` is never comm
 .venv\Scripts\python -m uvicorn main:app --host 0.0.0.0 --port 8000
 ```
 
-Start it from this folder: the hex data file is found relative to the current directory.
-
 ## Try it
 
 ```powershell
@@ -36,4 +35,29 @@ Invoke-RestMethod http://127.0.0.1:8000/score -Method Post -Headers @{'X-API-Key
 .venv\Scripts\python -m unittest discover -s tests -v
 ```
 
-The tests record current behaviour, including known problems (see `tests/test_baseline.py`).
+## Reading the answer
+
+| Field | Meaning |
+|---|---|
+| `score`, `zone` | `null` / `UNKNOWN` when there is no data for the place. Never treat UNKNOWN as safe. |
+| `confidence` | Share of the total weight backed by data (stale data counts half). |
+| `unavailable`, `stale` | Factors that had no data, or only older data. |
+| `reasons` | News event (if any) and the largest contributors. |
+| `override` | Set when a confirmed critical event forced RED. |
+
+## Values that control behaviour
+
+| Value | Where | Meaning |
+|---|---|---|
+| 2 publishers, 1500 m | `news_service.py` | Needed before a critical event forces RED nearby (cyclone, tsunami, earthquake: city-wide) |
+| 15 min / 1 h | `news_service.py` | News cache and how long old news may be reused |
+| 10 min / 1 h | `weather_service.py` | Weather cache and stale limit |
+| 300 | `new_scores.py` | How slowly extra community reports push the score towards 100 |
+| festival windows and multipliers | `calendar_service.py` | Dates come from Google's "Holidays in India" calendar |
+
+## Known limits
+
+- News matching uses rules, so some figures of speech can still slip through (Phase 4 replaces this).
+- A news event can only force RED if it names one of the 43 localities in `gazetteer.py`.
+- Calm daytime areas never reach ORANGE with the current weighted formula (Phase 3).
+- The crowd score is unchanged: 0 users still reads as isolated (Phase 3).

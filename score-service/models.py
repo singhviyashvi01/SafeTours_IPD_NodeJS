@@ -1,5 +1,9 @@
 """
 Pydantic models for the SafeTours scoring microservice.
+
+CHANGE LOG (Phase 1): response only. `score` and breakdown values may be null when there is no data,
+`zone` may be "UNKNOWN", and `confidence`, `unavailable`, `stale`, `reasons`, `override` were added.
+The request is unchanged.
 Contract locked with Node team — do not change field names without
 updating node_changes_log.md and telling the Node teammate.
 
@@ -43,17 +47,22 @@ class ScoreRequest(BaseModel):
 
 
 class ScoreBreakdown(BaseModel):
-    crime: float
+    crime: Optional[float]
     time: float
     community_reports: float
     crowd: float
-    infra: float
-    weather: float
-    news: float
+    infra: Optional[float]
+    weather: Optional[float]
+    news: Optional[float]
 
 
 class ScoreResponse(BaseModel):
-    score: float
-    zone: str
+    score: Optional[float] = Field(..., description="0-100, null when zone is UNKNOWN")
+    zone: str = Field(..., description="GREEN, YELLOW, ORANGE, RED, or UNKNOWN (never treat as safe)")
     breakdown: ScoreBreakdown
     fallback: bool
+    confidence: float = Field(..., description="share of the total weight backed by data, 0-1")
+    unavailable: list[str]
+    stale: list[str]
+    reasons: list[str]
+    override: Optional[str] = Field(None, description="set when a confirmed critical event forced RED")

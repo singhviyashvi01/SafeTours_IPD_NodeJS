@@ -61,15 +61,7 @@ def classify_zone(score: float) -> str:
 # real formula before the eval if you have it — don't ship this as-is
 # without checking.
 
-CRIME_COUNT_SCALE = 5.0     # points per incident before capping
-CRIME_COUNT_CAP = 70.0
-CRIME_SEVERITY_WEIGHT = 30.0
-CRIME_FALLBACK = 50.0       # neutral score when hex_id isn't in the dataset
-
-INFRA_FALLBACK = 50.0       # matches old DEFAULT_INFRA_SCORE=0.5 * 100
-
-
-def crime_score(lat: float, lng: float) -> float:
+def crime_score(lat: float, lng: float) -> float | None:
     """
     Crime component, 0-100. Combined via the locked 35% crime weight
     in compute_score() — this function does NOT apply that weight itself.
@@ -85,7 +77,7 @@ def crime_score(lat: float, lng: float) -> float:
     """
     record = get_hex_record(lat, lng)
     if record is None:
-        return 50.0  # neutral fallback, no hex data for this coordinate
+        return None  # no hex data for this coordinate: unavailable, not a made-up value
 
     crime_count = record.get("crime_count", 0)
     crime_severity = record.get("crime_severity", 0.5)
@@ -100,10 +92,10 @@ INFRA_SATURATION_M = 5000.0
 POLICE_WEIGHT = 0.5
 HOSPITAL_WEIGHT = 0.5
 
-def infra_score(lat: float, lng: float) -> float:
+def infra_score(lat: float, lng: float) -> float | None:
     record = get_hex_record(lat, lng)
     if record is None or record.get("infra_score") is None:
-        return INFRA_FALLBACK
+        return None
     # hex data stores infra_score 0.0-1.0, already risk-oriented (higher =
     # farther from police/hospital = riskier), per build_infra_scores.py's
     # DISTANCE_BANDS. So this is just a straight scale-up, no inversion.
@@ -112,17 +104,32 @@ def infra_score(lat: float, lng: float) -> float:
 
 # --- MERGE -------------------------------------------------------------------
 
+FACTOR_LABELS = {
+    "crime": "Crime level of the area", "time": "Time of day", "community_reports": "Community reports",
+    "crowd": "Crowd level", "infra": "Distance from police and hospitals", "weather": "Weather", "news": "News events",
+}
+# Without these there is no honest score: they are the only facts about the place itself.
+REQUIRED_FACTORS = ("crime",)
+STALE_CONFIDENCE_FACTOR = 0.5
+
+
 def compute_score(
     lat: float,
     lng: float,
     crowd_count: int,
     community_reports: list[CommunityReport],
-    weather_val: float,
-    news_delta: float,
+    weather_val: float | None,
+    news_delta: float | None,
     now: datetime | None = None,
+    stale: tuple = (),
 ) -> dict:
+    """
+    Weighted mean over the factors that have data. A missing factor is left out and the other
+    weights are scaled up, so it counts neither as safe nor as dangerous. `confidence` is the share
+    of total weight backed by data (stale data counts half). With every factor present this is
+    exactly the previous weighted sum.
+    """
     now = now or datetime.now(timezone.utc)
-    fallback = get_hex_record(lat, lng) is None
     breakdown = {
         "crime": crime_score(lat, lng),
         "time": time_score(now),
@@ -130,15 +137,26 @@ def compute_score(
         "crowd": crowd_score(crowd_count, on_date=now),
         "infra": infra_score(lat, lng),
         "weather": weather_val,
-        "news": normalize_news_delta(news_delta),
+        "news": None if news_delta is None else normalize_news_delta(news_delta),
     }
+    available = {f: v for f, v in breakdown.items() if v is not None}
+    covered = sum(WEIGHTS[f] for f in available)
+    confidence = round(sum(WEIGHTS[f] * (STALE_CONFIDENCE_FACTOR if f in stale else 1.0) for f in available), 2)
 
-    total = sum(breakdown[factor] * weight for factor, weight in WEIGHTS.items())
-    total = round(min(max(total, 0.0), 100.0), 2)
+    total, zone = None, "UNKNOWN"
+    if all(f in available for f in REQUIRED_FACTORS):
+        total = sum(v * WEIGHTS[f] for f, v in available.items()) / covered
+        total = round(min(max(total, 0.0), 100.0), 2)
+        zone = classify_zone(total)
 
+    top = sorted(available, key=lambda f: -WEIGHTS[f] * available[f])[:3]
     return {
         "score": total,
-        "zone": classify_zone(total),
+        "zone": zone,
         "breakdown": breakdown,
-        "fallback": fallback,
+        "fallback": get_hex_record(lat, lng) is None,
+        "confidence": confidence,
+        "unavailable": [f for f in WEIGHTS if breakdown[f] is None],
+        "stale": [f for f in WEIGHTS if f in stale and breakdown[f] is not None],
+        "reasons": [f"{FACTOR_LABELS[f]} ({round(available[f])}/100)" for f in top if available[f] > 0],
     }
