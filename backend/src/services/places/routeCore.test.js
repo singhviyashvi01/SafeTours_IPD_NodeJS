@@ -3,7 +3,7 @@ const assert = require('node:assert');
 const { samplePath, straightLine, summariseRisk } = require('./routeCore');
 const { haversineMeters } = require('../../config/region.config');
 
-const LEVELS = ['SAFE', 'LOW', 'MODERATE', 'HIGH', 'EXTREME'];
+const LEVELS = ['GREEN', 'YELLOW', 'ORANGE', 'RED'];
 
 test('samplePath keeps both ends and never steps further than requested', () => {
   const path = [[19.0, 72.8], [19.01, 72.81]];
@@ -30,9 +30,9 @@ test('straightLine labels itself and estimates duration from the mode', () => {
 });
 
 test('summariseRisk reports the worst level and counts each level', () => {
-  const r = summariseRisk([{ level: 'SAFE' }, { level: 'HIGH' }, { level: 'LOW' }, { level: 'HIGH' }], LEVELS);
-  assert.strictEqual(r.worstLevel, 'HIGH');
-  assert.strictEqual(r.counts.HIGH, 2);
+  const r = summariseRisk([{ level: 'GREEN' }, { level: 'ORANGE' }, { level: 'YELLOW' }, { level: 'ORANGE' }], LEVELS);
+  assert.strictEqual(r.worstLevel, 'ORANGE');
+  assert.strictEqual(r.counts.ORANGE, 2);
   assert.strictEqual(r.cellsChecked, 4);
 });
 

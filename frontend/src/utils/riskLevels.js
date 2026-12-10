@@ -1,6 +1,6 @@
-// Shared helpers for the backend's risk labels (SAFE / LOW / MODERATE / HIGH / EXTREME / UNKNOWN).
+// Shared helpers for the backend's risk labels (GREEN / YELLOW / ORANGE / RED / UNKNOWN).
 
-export const DANGER_LEVELS = ['HIGH', 'EXTREME'];
+export const DANGER_LEVELS = ['ORANGE', 'RED'];
 
 export const isDangerLevel = (level) => DANGER_LEVELS.includes(String(level || '').toUpperCase());
 
@@ -13,7 +13,7 @@ export const confidenceText = (risk) => {
   return `${Math.round(risk.dataConfidence * 100)}% (${String(risk.confidenceLabel || '').toLowerCase()})`;
 };
 
-const FACTOR_LABELS = { crime: 'Crime', weather: 'Weather', crowd: 'Crowd', community: 'Community', news: 'News' };
+const FACTOR_LABELS = { crime: 'Crime', weather: 'Weather', crowd: 'Crowd', community: 'Community', news: 'News', infra: 'Police/hospitals', time: 'Time' };
 export const factorLabel = (key) => FACTOR_LABELS[key] || key;
 
 /** One-line, honest explanation of data quality for a risk result. */

@@ -3,6 +3,7 @@ const cfg = require('../config/risk.config');
 const cellRisk = require('../services/risk/cellRisk.service');
 const communityComponent = require('../services/risk/communityComponent');
 const feedStatus = require('../services/risk/feedStatus.service');
+const scoreService = require('../services/risk/scoreService');
 const asyncHandler = require('../utils/asyncHandler');
 const ApiError = require('../utils/apiError');
 
@@ -62,7 +63,9 @@ const getCell = asyncHandler(async (req, res) => {
 const debugRisk = asyncHandler(async (req, res) => {
   const { lat, lng } = req.query;
   const h3Index = cellRisk.toCell(lat, lng);
-  const { cell, result } = await cellRisk.evaluateCell(h3Index);
+  // the breakdown below explains the Node engine; the score service's answer is attached next to it
+  const { cell, result } = await cellRisk.evaluateCell(h3Index, { engine: 'node' });
+  const served = await cellRisk.getCellRisk(h3Index);
   const feeds = await feedStatus.getAll({ fresh: true });
   const now = Date.now();
   // Which reports make up the community score of this cell (null if the lookup fails: debug only).
@@ -86,6 +89,7 @@ const debugRisk = asyncHandler(async (req, res) => {
     data: {
       query: { latitude: lat, longitude: lng },
       h3Index,
+      scoreService: { enabled: scoreService.enabled(), served },
       cell: cell
         ? { id: cell._id, center: cell.center, rawComponents: cell.components || {} }
         : { note: 'Point is outside the generated grid; no component data exists.' },

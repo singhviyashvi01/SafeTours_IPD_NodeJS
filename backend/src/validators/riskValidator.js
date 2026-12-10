@@ -1,6 +1,7 @@
 const { query, param, validationResult } = require('express-validator');
 const h3 = require('h3-js');
 const ApiError = require('../utils/apiError');
+const { LEVELS, normalizeLevel } = require('../config/risk.config');
 
 const lat = (name = 'lat') =>
   query(name).exists({ checkNull: true, checkFalsy: true }).withMessage(`${name} is required.`)
@@ -23,7 +24,7 @@ const cellsRules = [
   lat('maxLat'),
   lng('minLng'),
   lng('maxLng'),
-  query('minLevel').optional().isIn(['SAFE', 'LOW', 'MODERATE', 'HIGH', 'EXTREME']).withMessage('minLevel must be SAFE, LOW, MODERATE, HIGH or EXTREME.'),
+  query('minLevel').optional().custom((v) => Object.values(LEVELS).includes(normalizeLevel(v))).withMessage('minLevel must be GREEN, YELLOW, ORANGE or RED.'),
   query('includeUnknown').optional().isBoolean().toBoolean(),
   query('compact').optional().isBoolean().toBoolean(),
   query('limit').optional().isInt({ min: 1, max: 3000 }).toInt(),

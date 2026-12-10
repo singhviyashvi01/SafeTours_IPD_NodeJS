@@ -25,13 +25,12 @@ const clientConfigDefaults = {
   risk: {
     timezone: 'Asia/Kolkata',
     thresholds: [
-      { level: 'SAFE', min: 0 },
-      { level: 'LOW', min: 20 },
-      { level: 'MODERATE', min: 40 },
-      { level: 'HIGH', min: 60 },
-      { level: 'EXTREME', min: 80 },
+      { level: 'GREEN', min: 0 },
+      { level: 'YELLOW', min: 30.01 },
+      { level: 'ORANGE', min: 55.01 },
+      { level: 'RED', min: 75.01 },
     ],
-    dangerLevels: ['HIGH', 'EXTREME'],
+    dangerLevels: ['ORANGE', 'RED'],
     confidence: { high: 0.85, medium: 0.6, minCoverageForLevel: 0.35 },
     timeModifier: {
       bands: [

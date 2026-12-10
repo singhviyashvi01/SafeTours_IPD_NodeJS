@@ -14,13 +14,16 @@
  *   at staleWeightFactor). It is returned with every risk result.
  */
 
+// The four zones of the score service (score-service/score_engine.py), used by both engines.
 const LEVELS = Object.freeze({
-  SAFE: 'SAFE',
-  LOW: 'LOW',
-  MODERATE: 'MODERATE',
-  HIGH: 'HIGH',
-  EXTREME: 'EXTREME',
+  GREEN: 'GREEN',
+  YELLOW: 'YELLOW',
+  ORANGE: 'ORANGE',
+  RED: 'RED',
 });
+
+// Names used before the zones were unified, still accepted from an app that has not been updated.
+const LEGACY_LEVELS = Object.freeze({ SAFE: 'GREEN', LOW: 'YELLOW', MODERATE: 'ORANGE', HIGH: 'ORANGE', EXTREME: 'RED' });
 
 // Sentinel returned when there is not enough data to state a risk level honestly.
 // It is NOT a risk label: it means "we do not know", and must never be shown as safe.
@@ -34,15 +37,15 @@ const config = {
 
   // Ascending. A score belongs to the last band whose `min` it reaches.
   thresholds: [
-    { level: LEVELS.SAFE, min: 0 },
-    { level: LEVELS.LOW, min: 20 },
-    { level: LEVELS.MODERATE, min: 40 },
-    { level: LEVELS.HIGH, min: 60 },
-    { level: LEVELS.EXTREME, min: 80 },
+    // same bands as the score service: GREEN up to 30, YELLOW up to 55, ORANGE up to 75, RED above
+    { level: LEVELS.GREEN, min: 0 },
+    { level: LEVELS.YELLOW, min: 30.01 },
+    { level: LEVELS.ORANGE, min: 55.01 },
+    { level: LEVELS.RED, min: 75.01 },
   ],
 
   // Levels that count as a "danger zone" for geofence alerts.
-  dangerLevels: [LEVELS.HIGH, LEVELS.EXTREME],
+  dangerLevels: [LEVELS.ORANGE, LEVELS.RED],
 
   /**
    * Components.
@@ -103,7 +106,13 @@ const config = {
   ],
 };
 
-/** Maps a 0..100 score to one of the five levels. */
+/** Upper-case level name, with names from before the zones were unified translated. */
+const normalizeLevel = (name) => {
+  const level = String(name || '').toUpperCase();
+  return LEGACY_LEVELS[level] || level;
+};
+
+/** Maps a 0..100 score to one of the four zones. */
 function levelForScore(score) {
   let level = config.thresholds[0].level;
   for (const band of config.thresholds) {
@@ -120,4 +129,4 @@ function validateConfig() {
 }
 validateConfig();
 
-module.exports = { ...config, LEVELS, UNKNOWN, levelForScore };
+module.exports = { ...config, LEVELS, UNKNOWN, levelForScore, normalizeLevel };

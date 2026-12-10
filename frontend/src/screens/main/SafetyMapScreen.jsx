@@ -61,6 +61,7 @@ const FACTOR_ICONS = {
     crowd: 'people-outline',
     community: 'shield-outline',
     news: 'newspaper-outline',
+    infra: 'medkit-outline',
 };
 
 const typeList = (types = []) => types.map((t) => `${t.type} ${t.incidents}`).join(', ');
@@ -68,7 +69,7 @@ const typeList = (types = []) => types.map((t) => `${t.type} ${t.incidents}`).jo
 // What the crime number is based on: the file's records, or a sample figure, or nothing.
 const crimeSourceText = (risk) => {
     const source = risk?.crimeSource;
-    if (!source) return risk?.breakdown ? 'Crime: no data for this area.' : null;
+    if (!source) return risk?.breakdown && risk.breakdown.crime == null ? 'Crime: no data for this area.' : null;
     const lead = source.localities?.[0];
     if (!lead) return 'Crime: from incident records.';
     if (lead.source === 'records') {
@@ -95,7 +96,7 @@ const FactorChips = ({ risk }) => {
     return (
         <>
             <View style={styles.factorGrid}>
-                {Object.keys(FACTOR_ICONS).map((key) => (
+                {Object.keys(FACTOR_ICONS).filter((key) => key !== 'infra' || breakdown.infra !== undefined).map((key) => (
                     <View key={key} style={styles.factorChip}>
                         <Ionicons name={FACTOR_ICONS[key]} size={14} color={colors.primary} />
                         <Text variant="labelSm" color={colors['on-surface-variant']}>{factorLabel(key)}:</Text>
@@ -107,6 +108,13 @@ const FactorChips = ({ risk }) => {
                         </Text>
                     </View>
                 ))}
+                {!risk?.modifiers && breakdown.time != null && (
+                    <View style={styles.factorChip}>
+                        <Ionicons name="time-outline" size={14} color={colors.primary} />
+                        <Text variant="labelSm" color={colors['on-surface-variant']}>Time:</Text>
+                        <Text variant="labelSm" style={{ fontWeight: 'bold' }}>{formatScore(breakdown.time)}</Text>
+                    </View>
+                )}
                 {risk?.modifiers && (
                     <View style={styles.factorChip}>
                         <Ionicons name="time-outline" size={14} color={colors.primary} />
@@ -338,7 +346,7 @@ export const SafetyMapScreen = ({ route }) => {
 
         fetchDestinationRiskData(latitude, longitude);
 
-        const riskRes = await riskService.getCellsAround(latitude, longitude, 3000, 'HIGH');
+        const riskRes = await riskService.getCellsAround(latitude, longitude, 3000, 'ORANGE');
         setDestinationRisk(riskRes.success ? riskRes.data || [] : []);
 
         // Location details open only when the user taps the marker or "View Details".
@@ -738,8 +746,8 @@ export const SafetyMapScreen = ({ route }) => {
         const radius = cellRadiusFor(area);
         lastCellCenter.current = { latitude: lat, longitude: lng, radius };
 
-        // SAFE cells are drawn too: the legend shows them, and green tells the user the area was actually checked.
-        const res = await riskService.getCellsAround(lat, lng, radius, 'SAFE');
+        // GREEN cells are drawn too: the legend shows them, and green tells the user the area was actually checked.
+        const res = await riskService.getCellsAround(lat, lng, radius, 'GREEN');
         if (res.success) {
             setDangerZones(res.data || []);
             setCellCoverage({ scanned: res.meta?.scanned ?? null, unknownCells: res.meta?.unknownCells ?? 0 });

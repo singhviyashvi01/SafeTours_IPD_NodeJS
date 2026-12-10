@@ -40,7 +40,7 @@ const formatDuration = (seconds) => {
 const routeRiskText = (route) => {
     const risk = route?.risk;
     if (!risk || !risk.cellsChecked) return null;
-    const danger = (risk.counts?.HIGH || 0) + (risk.counts?.EXTREME || 0);
+    const danger = (risk.counts?.ORANGE || 0) + (risk.counts?.RED || 0);
     const covered = risk.cellsChecked - risk.unknownCells;
     if (covered === 0) return 'No risk data along this route, so its safety is unknown.';
     const worst = getRiskColors(risk.worstLevel).label;

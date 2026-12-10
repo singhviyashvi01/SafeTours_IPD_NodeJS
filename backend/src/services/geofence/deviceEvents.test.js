@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const geofenceService = require('./geofence.service');
 
 const NOW = new Date('2026-10-06T12:00:00Z');
-const ev = (o = {}) => ({ event: 'ENTER', timestamp: '2026-10-06T11:00:00Z', h3Index: '8960145b5b3ffff', riskLevel: 'HIGH', totalRisk: 72, latitude: 19.07, longitude: 72.87, ...o });
+const ev = (o = {}) => ({ event: 'ENTER', timestamp: '2026-10-06T11:00:00Z', h3Index: '8960145b5b3ffff', riskLevel: 'ORANGE', totalRisk: 72, latitude: 19.07, longitude: 72.87, ...o });
 
 // updateOne with upsert + $setOnInsert, unique on (userId, idempotencyKey): same behaviour as the real collection.
 function fakeEvents() {

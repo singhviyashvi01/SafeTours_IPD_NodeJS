@@ -149,13 +149,13 @@ function answerFromContext(question, ctx) {
     case 'what_now':
       lines.push(emergencyLine());
       lines.push(riskSentence(ctx));
-      if (lvl === 'HIGH' || lvl === 'EXTREME') lines.push('Move towards a busy, well-lit place and keep your phone reachable.');
+      if (lvl === 'ORANGE' || lvl === 'RED') lines.push('Move towards a busy, well-lit place and keep your phone reachable.');
       lines.push(nearestSentence(ctx, 'police'));
       lines.push(nearestSentence(ctx, 'hospital'));
       break;
     case 'safety':
       lines.push(riskSentence(ctx));
-      if (lvl === 'HIGH' || lvl === 'EXTREME') lines.push('If you can, avoid this area, especially alone or after dark.');
+      if (lvl === 'ORANGE' || lvl === 'RED') lines.push('If you can, avoid this area, especially alone or after dark.');
       break;
     default:
       lines.push(riskSentence(ctx));
@@ -178,14 +178,14 @@ function homeTips(ctx, max = 3) {
   const lvl = level(ctx);
   const r = ctx && ctx.risk;
 
-  if (lvl === 'HIGH' || lvl === 'EXTREME') {
+  if (lvl === 'ORANGE' || lvl === 'RED') {
     tips.push({ id: 'risk', icon: 'warning', title: `${lvl} risk area`, text: 'Stay on busy, well-lit streets and share your location with a contact.', prompt: 'What should I do now?', priority: 100 });
-  } else if (lvl === 'MODERATE') {
+  } else if (lvl === 'YELLOW') {
     tips.push({ id: 'risk', icon: 'alert-circle', title: 'Moderate risk', text: `Stay aware of your surroundings${r && r.topFactor && FACTOR_LABEL[r.topFactor] ? `: ${FACTOR_LABEL[r.topFactor]} is the main factor` : ''}.`, prompt: 'Is this area safe?', priority: 80 });
   } else if (lvl === 'UNKNOWN') {
     tips.push({ id: 'unknown', icon: 'help-circle', title: 'Not enough data here', text: 'There is not enough data to rate this area, so treat it with normal caution.', prompt: 'Is this area safe?', priority: 70 });
   } else {
-    tips.push({ id: 'risk', icon: 'shield-checkmark', title: `${lvl === 'SAFE' ? 'Low' : 'Lower'} risk right now`, text: 'No elevated risk is reported here. Keep your usual precautions.', prompt: 'Is this area safe?', priority: 40 });
+    tips.push({ id: 'risk', icon: 'shield-checkmark', title: `${lvl === 'GREEN' ? 'Low' : 'Lower'} risk right now`, text: 'No elevated risk is reported here. Keep your usual precautions.', prompt: 'Is this area safe?', priority: 40 });
   }
 
   const w = ctx && ctx.weather;

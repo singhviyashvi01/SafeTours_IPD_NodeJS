@@ -14,7 +14,7 @@ const cfg = {
 const T0 = Date.parse('2026-10-03T10:00:00Z');
 const obs = (score, secs, level) => ({
   h3Index: 'cell',
-  riskLevel: level || (score === null ? 'UNKNOWN' : score >= 80 ? 'EXTREME' : score >= 60 ? 'HIGH' : 'LOW'),
+  riskLevel: level || (score === null ? 'UNKNOWN' : score >= 80 ? 'RED' : score >= 60 ? 'ORANGE' : 'YELLOW'),
   totalRisk: score,
   timestamp: T0 + secs * 1000,
 });

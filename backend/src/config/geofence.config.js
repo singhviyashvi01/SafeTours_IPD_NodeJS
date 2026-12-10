@@ -1,5 +1,3 @@
-const riskCfg = require('./risk.config');
-
 /**
  * geofence.config.js: every threshold of geofence detection, the cancellable auto-SOS flow and
  * Shadow Mode ETA enforcement. Each value can be overridden with the environment variable shown.
@@ -11,8 +9,9 @@ const num = (name, fallback) => {
   return Number.isFinite(v) ? v : fallback;
 };
 
-// Default enter threshold = the lowest score of a danger level (HIGH) in risk.config.js.
-const highMin = riskCfg.thresholds.find((t) => riskCfg.dangerLevels.includes(t.level)).min;
+// Score at which an area counts as dangerous enough to ask "Are you safe?". Kept at its earlier value:
+// it is deliberately a little above where the ORANGE zone starts (55).
+const DEFAULT_ENTER_SCORE = 60;
 
 module.exports = {
   // GPS readings less accurate than this are ignored (no state change, status LOW_ACCURACY).
@@ -21,8 +20,8 @@ module.exports = {
   // Hysteresis: a cell is "danger" to ENTER at >= enterScore, but the user only counts as having left
   // when the score drops BELOW exitScore (lower than enterScore) or the cell has no data (UNKNOWN).
   // A reading between exitScore and enterScore changes nothing, so users on a border do not flap.
-  enterScore: num('GEOFENCE_ENTER_SCORE', highMin),
-  exitScore: num('GEOFENCE_EXIT_SCORE', highMin - 8),
+  enterScore: num('GEOFENCE_ENTER_SCORE', DEFAULT_ENTER_SCORE),
+  exitScore: num('GEOFENCE_EXIT_SCORE', DEFAULT_ENTER_SCORE - 8),
 
   // ENTER fires after N consecutive in-danger readings, OR after enterDwellSeconds of continuous
   // in-danger readings (needs at least minReadingsForDwell so one stale reading cannot qualify).

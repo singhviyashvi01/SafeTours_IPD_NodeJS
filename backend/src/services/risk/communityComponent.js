@@ -5,6 +5,7 @@ const communityCfg = require('../../config/communityConfig');
 const scoring = require('./communityScoring');
 const { setComponentScores, clearComponent } = require('./cellRisk.service');
 const feedStatus = require('./feedStatus.service');
+const scoreService = require('./scoreService');
 const logger = require('../../utils/logger');
 
 /**
@@ -62,6 +63,7 @@ async function writeScores(targets, incidents, now) {
  * confirmation or false flag changes an incident in those cells).
  */
 async function recomputeAround(changedCells) {
+  scoreService.clearCache(); // the score service must see this change on the next request
   const now = new Date();
   const reach = scoring.influenceRadius();
   const targets = new Set();

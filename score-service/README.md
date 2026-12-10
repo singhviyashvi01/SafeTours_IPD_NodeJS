@@ -1,8 +1,8 @@
 # SafeTours score service
 
 FastAPI service that turns a location, the community reports and the crowd count into a risk score
-(0-100) and a zone (GREEN / YELLOW / ORANGE / RED / UNKNOWN). The Node backend does not call it yet
-(Phase 2).
+(0-100) and a zone (GREEN / YELLOW / ORANGE / RED / UNKNOWN). The Node backend calls it for the map,
+the geofence check, routes and the assistant (see "With the backend").
 
 All commands run in PowerShell from this folder.
 
@@ -34,6 +34,17 @@ Invoke-RestMethod http://127.0.0.1:8000/score -Method Post -Headers @{'X-API-Key
 ```powershell
 .venv\Scripts\python -m unittest discover -s tests -v
 ```
+
+## With the backend
+
+Start this service, then the backend. The backend needs the same `SAFETOURS_API_KEY` in `backend/.env`.
+Its log shows `[scoreService] connected` on the first risk request. If this service is off, the backend
+scores with its own engine and says "Backup scoring" next to the score.
+
+| Endpoint | Use |
+|---|---|
+| `POST /score` | one place |
+| `POST /score/batch` | up to 3000 places in one call: `{"cells":[{"id","lat","lng","crowd_count"?,"community_reports"?}],"solo"?,"at"?}` |
 
 ## Reading the answer
 

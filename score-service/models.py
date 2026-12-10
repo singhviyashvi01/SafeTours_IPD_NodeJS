@@ -1,6 +1,11 @@
 """
 Pydantic models for the SafeTours scoring microservice.
 
+CHANGE LOG (Phase 2): the Node backend now calls this service.
+  - `crowd_count` is optional: leave it out when there is too little data (the factor is then unavailable).
+  - A community report may carry `id`, `category` and `text` (not scored yet; Phase 4 reads them).
+  - New POST /score/batch scores many places in one call. The response gained `top_factor`.
+
 CHANGE LOG (Phase 1): response only. `score` and breakdown values may be null when there is no data,
 `zone` may be "UNKNOWN", and `confidence`, `unavailable`, `stale`, `reasons`, `override` were added.
 The request is unchanged.
@@ -23,6 +28,9 @@ class CommunityReport(BaseModel):
     severity: int = Field(..., ge=1, le=5, description="1 (minor) to 5 (severe)")
     timestamp: datetime = Field(..., description="ISO 8601, when the report was filed")
     verified: bool = Field(..., description="Node's verification flag — we trust this, no re-auth here")
+    id: Optional[str] = Field(None, max_length=64)
+    category: Optional[str] = Field(None, max_length=64)
+    text: Optional[str] = Field(None, max_length=1000)
 
     @field_validator("timestamp")
     @classmethod
@@ -37,7 +45,7 @@ class CommunityReport(BaseModel):
 class ScoreRequest(BaseModel):
     lat: float = Field(..., ge=-90, le=90)
     lng: float = Field(..., ge=-180, le=180)
-    crowd_count: int = Field(..., ge=0, description="live count of app users detected in this hex cell")
+    crowd_count: Optional[int] = Field(None, ge=0, description="live count of app users in this hex cell; omit if unknown")
     community_reports: list[CommunityReport] = Field(default_factory=list)
     solo: bool = Field(
         False,
@@ -50,7 +58,7 @@ class ScoreBreakdown(BaseModel):
     crime: Optional[float]
     time: float
     community_reports: float
-    crowd: float
+    crowd: Optional[float]
     infra: Optional[float]
     weather: Optional[float]
     news: Optional[float]
@@ -66,3 +74,38 @@ class ScoreResponse(BaseModel):
     stale: list[str]
     reasons: list[str]
     override: Optional[str] = Field(None, description="set when a confirmed critical event forced RED")
+    top_factor: Optional[str] = Field(None, description="factor with the largest weighted contribution")
+
+
+MAX_BATCH_CELLS = 3000
+
+
+class BatchCell(BaseModel):
+    id: str = Field(..., max_length=32, description="echoed back, Node sends the H3 index")
+    lat: float = Field(..., ge=-90, le=90)
+    lng: float = Field(..., ge=-180, le=180)
+    crowd_count: Optional[int] = Field(None, ge=0)
+    community_reports: list[CommunityReport] = Field(default_factory=list)
+
+
+class BatchRequest(BaseModel):
+    cells: list[BatchCell] = Field(..., min_length=1, max_length=MAX_BATCH_CELLS)
+    solo: bool = False
+    at: Optional[datetime] = Field(None, description="time to score for (replayed GPS readings); default now")
+
+
+class BatchResult(ScoreResponse):
+    id: str
+
+
+class NewsEvent(BaseModel):
+    keyword: str
+    title: str
+    source: str
+    published: Optional[datetime]
+    places: list[dict]
+
+
+class BatchResponse(BaseModel):
+    results: list[BatchResult]
+    news_events: list[NewsEvent]

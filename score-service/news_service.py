@@ -21,6 +21,7 @@ import html
 import math
 import os
 import re
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 
@@ -132,13 +133,16 @@ def fetch_events() -> list:
     if NEWS_API_KEY:
         loaders.append(_fetch_newsapi)
 
-    articles, answered = [], 0
-    for load in loaders:
+    def attempt(load):
         try:
-            articles.extend(load())
-            answered += 1
+            return load()
         except (requests.exceptions.RequestException, ValueError, AttributeError):
-            continue
+            return None
+
+    # side by side, so a slow publisher costs one timeout, not one per source
+    with ThreadPoolExecutor(max_workers=len(loaders)) as pool:
+        answers = [a for a in pool.map(attempt, loaders) if a is not None]
+    articles, answered = [a for answer in answers for a in answer], len(answers)
     if not answered:
         raise RuntimeError("no news source answered")
     return extract_events(articles)
@@ -240,6 +244,16 @@ def evaluate(events: list, lat: float | None, lng: float | None, now: datetime) 
     return result
 
 
+def get_news_statuses(points: list, now: datetime | None = None) -> list:
+    """get_news_status() for many (lat, lng) points with a single read of the feeds."""
+    events, state = _cache.get("mumbai", fetch_events)
+    if state == "missing":
+        missing = {"available": False, "stale": False, "hard_cap": False, "delta": 0.0, "reason": None, "events": []}
+        return [dict(missing) for _ in points]
+    now = now or datetime.now(timezone.utc)
+    return [{"available": True, "stale": state == "stale", **evaluate(events, lat, lng, now)} for lat, lng in points]
+
+
 def get_news_status(lat: float | None = None, lng: float | None = None, now: datetime | None = None) -> dict:
     """
     Returns:
@@ -252,11 +266,7 @@ def get_news_status(lat: float | None = None, lng: float | None = None, now: dat
             "events": [...],
         }
     """
-    events, state = _cache.get("mumbai", fetch_events)
-    if state == "missing":
-        return {"available": False, "stale": False, "hard_cap": False, "delta": 0.0, "reason": None, "events": []}
-    status = evaluate(events, lat, lng, now or datetime.now(timezone.utc))
-    return {"available": True, "stale": state == "stale", **status}
+    return get_news_statuses([(lat, lng)], now)[0]
 
 
 def normalize_news_delta(delta: float) -> float:

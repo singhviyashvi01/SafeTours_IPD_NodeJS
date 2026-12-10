@@ -7,7 +7,7 @@ import { clientConfigDefaults, clientConfigRefreshMs } from '../offline/offlineC
  * check uses exactly the server's numbers. A phone that has never reached the server uses the built-in
  * defaults, which a backend test keeps equal to the server's defaults.
  */
-const KEY = 'config:client';
+const KEY = 'config:client:v2'; // v2: zone names changed, so a copy cached before that must not be used
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
 let current = clone(clientConfigDefaults);

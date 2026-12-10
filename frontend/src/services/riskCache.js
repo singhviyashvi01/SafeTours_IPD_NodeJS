@@ -10,11 +10,11 @@ import { riskCache as cfg } from '../offline/offlineConfig';
 /**
  * Risk-cell cache orchestration: downloading regions while online and reading them back while offline.
  *
- * A region download calls GET /api/risk/cells?compact=true&includeUnknown=true&minLevel=SAFE per tile, so the
- * cache knows each cell's real status including SAFE and UNKNOWN. A cell that is missing from the cache is
+ * A region download calls GET /api/risk/cells?compact=true&includeUnknown=true&minLevel=GREEN per tile, so the
+ * cache knows each cell's real status including GREEN and UNKNOWN. A cell that is missing from the cache is
  * therefore genuinely "no data" for the device, never assumed safe.
  */
-const LEVEL_ORDER = ['SAFE', 'LOW', 'MODERATE', 'HIGH', 'EXTREME'];
+const LEVEL_ORDER = ['GREEN', 'YELLOW', 'ORANGE', 'RED'];
 
 /**
  * Downloads and stores a region.
@@ -30,7 +30,7 @@ export async function downloadRegion({ lat, lng, radiusM, kind, id, onProgress, 
   for (let i = 0; i < tiles.length; i += 1) {
     const t = tiles[i];
     const res = await apiClient.get('/risk/cells', {
-      params: { ...t, minLevel: 'SAFE', includeUnknown: true, compact: true, limit: 3000 },
+      params: { ...t, minLevel: 'GREEN', includeUnknown: true, compact: true, limit: 3000 },
       signal,
     });
     if (res.data?.meta?.truncated) truncated = true;
@@ -67,7 +67,8 @@ const confidenceLabel = (c, riskCfg) => (c >= riskCfg.confidence.high ? 'HIGH' :
 function viewOf(row, now) {
   const riskCfg = getClientConfig().risk;
   const r = cellRiskAt(row, now, riskCfg);
-  const mod = timeModifier(new Date(now), riskCfg);
+  // a cell without baseRisk was scored with the time of day already included: no multiplier on top
+  const mod = row.baseRisk == null ? null : timeModifier(new Date(now), riskCfg);
   return {
     h3Index: row.h3Index,
     riskLevel: r.riskLevel,
@@ -84,7 +85,7 @@ function viewOf(row, now) {
     },
     missing: [],
     stale: [],
-    modifiers: { time: mod.time, festival: mod.festival, combinedMultiplier: Math.round(mod.combinedMultiplier * 100) / 100 },
+    modifiers: mod && { time: mod.time, festival: mod.festival, combinedMultiplier: Math.round(mod.combinedMultiplier * 100) / 100 },
     source: 'device', // computed on the phone from cached data
     fetchedAt: row.fetchedAt,
     freshness: cacheFreshness(row.fetchedAt, now, cfg),
@@ -101,7 +102,7 @@ export async function cachedRiskAt(lat, lng, now = Date.now()) {
  * Cached cells in a box, shaped like the server's /risk/cells rows (polygon from the H3 index), at least
  * `minLevel`. UNKNOWN and below-threshold cells are left out, like the online map does.
  */
-export async function cachedCellsInBox(bbox, minLevel = 'LOW', now = Date.now()) {
+export async function cachedCellsInBox(bbox, minLevel = 'YELLOW', now = Date.now()) {
   const rows = await riskCellStore.getCellsInBox(bbox, now);
   const minRank = LEVEL_ORDER.indexOf(minLevel);
   const cells = [];

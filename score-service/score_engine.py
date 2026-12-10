@@ -116,7 +116,7 @@ STALE_CONFIDENCE_FACTOR = 0.5
 def compute_score(
     lat: float,
     lng: float,
-    crowd_count: int,
+    crowd_count: int | None,
     community_reports: list[CommunityReport],
     weather_val: float | None,
     news_delta: float | None,
@@ -134,7 +134,7 @@ def compute_score(
         "crime": crime_score(lat, lng),
         "time": time_score(now),
         "community_reports": community_report_score(community_reports, now=now),
-        "crowd": crowd_score(crowd_count, on_date=now),
+        "crowd": None if crowd_count is None else crowd_score(crowd_count, on_date=now),
         "infra": infra_score(lat, lng),
         "weather": weather_val,
         "news": None if news_delta is None else normalize_news_delta(news_delta),
@@ -159,4 +159,5 @@ def compute_score(
         "unavailable": [f for f in WEIGHTS if breakdown[f] is None],
         "stale": [f for f in WEIGHTS if f in stale and breakdown[f] is not None],
         "reasons": [f"{FACTOR_LABELS[f]} ({round(available[f])}/100)" for f in top if available[f] > 0],
+        "top_factor": top[0] if top and available[top[0]] > 0 else None,
     }

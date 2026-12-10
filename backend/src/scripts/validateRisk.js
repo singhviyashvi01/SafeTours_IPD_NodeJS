@@ -17,20 +17,20 @@ require('dotenv').config({ path: path.resolve(__dirname, '../../.env'), quiet: t
 const mongoose = require('mongoose');
 
 const points = [
-  { name: 'Marine Drive promenade', lat: 18.944, lng: 72.823, expected: ['LOW', 'MODERATE'], why: 'busy seafront, crowds in the evening' },
-  { name: 'Gateway of India', lat: 18.922, lng: 72.8347, expected: ['LOW', 'MODERATE'], why: 'major tourist magnet' },
-  { name: 'CSMT station', lat: 18.9402, lng: 72.8356, expected: ['MODERATE', 'HIGH'], why: 'largest rail hub, crush/pickpocket risk' },
-  { name: 'Dadar station', lat: 19.0178, lng: 72.8478, expected: ['MODERATE', 'HIGH'], why: 'interchange hub, heavy crowds' },
-  { name: 'Kurla station', lat: 19.0653, lng: 72.8793, expected: ['MODERATE', 'HIGH'], why: 'interchange hub, heavy crowds' },
-  { name: 'Andheri station', lat: 19.1197, lng: 72.8464, expected: ['MODERATE', 'HIGH'], why: 'interchange + metro, heavy crowds' },
-  { name: 'Ghatkopar station', lat: 19.086, lng: 72.908, expected: ['MODERATE', 'HIGH'], why: 'rail + metro interchange' },
-  { name: 'Borivali station', lat: 19.2307, lng: 72.8567, expected: ['LOW', 'HIGH'], why: 'terminal hub, wide range accepted' },
-  { name: 'Mumbai airport T2', lat: 19.0896, lng: 72.8656, expected: ['LOW', 'MODERATE'], why: 'controlled area, high footfall' },
-  { name: 'Juhu beach', lat: 19.0987, lng: 72.8267, expected: ['LOW', 'MODERATE'], why: 'leisure crowds at evenings/weekends' },
-  { name: 'Bandra (west) residential', lat: 19.0596, lng: 72.8295, expected: ['SAFE', 'MODERATE'], why: 'mixed residential' },
-  { name: 'Powai lake side', lat: 19.1176, lng: 72.906, expected: ['SAFE', 'LOW'], why: 'planned residential, low crowd magnets' },
-  { name: 'Mulund residential', lat: 19.1726, lng: 72.9425, expected: ['SAFE', 'LOW'], why: 'suburban residential' },
-  { name: 'SGNP interior (forest)', lat: 19.2147, lng: 72.9106, expected: ['SAFE', 'LOW'], why: 'forest, almost no crowd magnets' },
+  { name: 'Marine Drive promenade', lat: 18.944, lng: 72.823, expected: ['YELLOW', 'ORANGE'], why: 'busy seafront, crowds in the evening' },
+  { name: 'Gateway of India', lat: 18.922, lng: 72.8347, expected: ['YELLOW', 'ORANGE'], why: 'major tourist magnet' },
+  { name: 'CSMT station', lat: 18.9402, lng: 72.8356, expected: ['ORANGE'], why: 'largest rail hub, crush/pickpocket risk' },
+  { name: 'Dadar station', lat: 19.0178, lng: 72.8478, expected: ['ORANGE'], why: 'interchange hub, heavy crowds' },
+  { name: 'Kurla station', lat: 19.0653, lng: 72.8793, expected: ['ORANGE'], why: 'interchange hub, heavy crowds' },
+  { name: 'Andheri station', lat: 19.1197, lng: 72.8464, expected: ['ORANGE'], why: 'interchange + metro, heavy crowds' },
+  { name: 'Ghatkopar station', lat: 19.086, lng: 72.908, expected: ['ORANGE'], why: 'rail + metro interchange' },
+  { name: 'Borivali station', lat: 19.2307, lng: 72.8567, expected: ['YELLOW', 'ORANGE'], why: 'terminal hub, wide range accepted' },
+  { name: 'Mumbai airport T2', lat: 19.0896, lng: 72.8656, expected: ['YELLOW', 'ORANGE'], why: 'controlled area, high footfall' },
+  { name: 'Juhu beach', lat: 19.0987, lng: 72.8267, expected: ['YELLOW', 'ORANGE'], why: 'leisure crowds at evenings/weekends' },
+  { name: 'Bandra (west) residential', lat: 19.0596, lng: 72.8295, expected: ['GREEN', 'ORANGE'], why: 'mixed residential' },
+  { name: 'Powai lake side', lat: 19.1176, lng: 72.906, expected: ['GREEN', 'YELLOW'], why: 'planned residential, low crowd magnets' },
+  { name: 'Mulund residential', lat: 19.1726, lng: 72.9425, expected: ['GREEN', 'YELLOW'], why: 'suburban residential' },
+  { name: 'SGNP interior (forest)', lat: 19.2147, lng: 72.9106, expected: ['GREEN', 'YELLOW'], why: 'forest, almost no crowd magnets' },
   { name: 'Pune (outside coverage)', lat: 18.5204, lng: 73.8567, expected: ['UNKNOWN'], why: 'negative control: must never be reported as safe' },
 ];
 
@@ -78,7 +78,7 @@ const pad = (s, n) => String(s).padEnd(n).slice(0, n);
       verdict = 'NO DATA';
       noData += 1;
     } else {
-      const order = ['SAFE', 'LOW', 'MODERATE', 'HIGH', 'EXTREME'];
+      const order = ['GREEN', 'YELLOW', 'ORANGE', 'RED'];
       const lo = order.indexOf(p.expected[0]);
       const hi = order.indexOf(p.expected[p.expected.length - 1]);
       const at = order.indexOf(r.riskLevel);

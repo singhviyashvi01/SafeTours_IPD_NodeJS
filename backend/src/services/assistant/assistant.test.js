@@ -16,7 +16,7 @@ const LOC = { latitude: 19.076, longitude: 72.8777, accuracy: 12 };
 
 // ── fakes ───────────────────────────────────────────────────────────────────────
 const risk = (o = {}) => ({
-  riskLevel: 'HIGH', totalRiskScore: 68, topFactor: 'crime', dataConfidence: 0.9, confidenceLabel: 'HIGH', demo: false, lowConfidence: false,
+  riskLevel: 'ORANGE', totalRiskScore: 68, topFactor: 'crime', dataConfidence: 0.9, confidenceLabel: 'HIGH', demo: false, lowConfidence: false,
   lowConfidenceReasons: [], notes: [], missing: [], stale: [], breakdown: { crime: 80, weather: 20, crowd: 40, community: 0, news: 0 }, modifiers: { time: 'evening', festival: null }, ...o,
 });
 const deps = (over = {}) => ({
@@ -81,7 +81,7 @@ test('context builder: collects location cell, risk, weather, nearest places, jo
   assert.equal(unavailable.length, 0);
   assert.equal(ctx.connectivity, 'WEAK');
   assert.match(ctx.location.h3Index, /^[0-9a-f]{15}$/);
-  assert.equal(ctx.risk.level, 'HIGH');
+  assert.equal(ctx.risk.level, 'ORANGE');
   assert.equal(ctx.risk.topFactor, 'crime');
   assert.equal(ctx.risk.demo, false);
   assert.equal(ctx.weather.description, 'light rain');
@@ -100,7 +100,7 @@ test('context builder: a failing or slow part is reported as unavailable and nev
     incidents: async () => { throw new Error('db down'); },
   }));
   assert.deepEqual([...unavailable].sort(), ['community', 'nearby', 'weather']);
-  assert.equal(ctx.risk.level, 'HIGH');
+  assert.equal(ctx.risk.level, 'ORANGE');
   assert.equal(ctx.weather, null);
 });
 
@@ -129,7 +129,7 @@ const ctxFull = async (o) => (await buildContext({ userId: 'u1', location: LOC, 
 test('fallback: "is this safe" states the level, the top factor and 112 is available for emergencies', async () => {
   const a = rules.answerFromContext('Is this area safe?', await ctxFull());
   assert.equal(a.intent, 'safety');
-  assert.match(a.text, /rated HIGH \(68\/100\)/);
+  assert.match(a.text, /rated ORANGE \(68\/100\)/);
   assert.match(a.text, /past crime/);
   const w = rules.answerFromContext('what should I do now, I am being followed', await ctxFull());
   assert.equal(w.intent, 'what_now');
@@ -159,7 +159,7 @@ test('fallback: missing data is said plainly, UNKNOWN is never described as safe
 });
 
 test('fallback: offline device data says it is saved data and how old', () => {
-  const a = rules.answerFromContext('is it safe', { source: 'device', fetchedAt: new Date(Date.now() - 3 * 3600000).toISOString(), risk: { level: 'LOW', score: 25, topFactor: 'weather' } });
+  const a = rules.answerFromContext('is it safe', { source: 'device', fetchedAt: new Date(Date.now() - 3 * 3600000).toISOString(), risk: { level: 'YELLOW', score: 25, topFactor: 'weather' } });
   assert.match(a.text, /saved on your phone/);
   assert.match(a.text, /3 h ago/);
 });
@@ -168,7 +168,7 @@ test('home tips: built from the real context, at most 3, no AI call', async () =
   const tips = rules.homeTips(await ctxFull());
   assert.ok(tips.length >= 2 && tips.length <= 3);
   assert.ok(tips.every((t) => t.title && t.text && t.prompt));
-  assert.equal(tips[0].id, 'risk'); // HIGH risk leads
+  assert.equal(tips[0].id, 'risk'); // ORANGE risk leads
   assert.ok(tips.some((t) => t.id === 'weather')); // light rain
 });
 
@@ -204,11 +204,11 @@ const base = { userId: 'u1', location: LOC, connectivity: 'ONLINE' };
 const withDeps = (generate) => ({ buildContext: (i) => buildContext({ ...i, now: NOW }, deps()), generate, now: () => NOW });
 
 test('service: a good Gemini answer is returned with the AI label and a context summary', async () => {
-  const out = await chat({ ...base, message: 'Is this area safe?' }, withDeps(modelSays({ reply: 'It is rated HIGH mainly because of crime. Call 112 in an emergency.', reportProposal: null })));
+  const out = await chat({ ...base, message: 'Is this area safe?' }, withDeps(modelSays({ reply: 'It is rated ORANGE mainly because of crime. Call 112 in an emergency.', reportProposal: null })));
   assert.equal(out.source, 'gemini');
   assert.equal(out.label, 'AI');
   assert.equal(out.degraded, null);
-  assert.equal(out.context.riskLevel, 'HIGH');
+  assert.equal(out.context.riskLevel, 'ORANGE');
   assert.equal(out.reportProposal, null);
 });
 

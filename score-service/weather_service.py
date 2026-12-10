@@ -50,9 +50,14 @@ WEATHER_MAX_STALE_SECONDS = 60 * 60
 _cache = FeedCache("weather", WEATHER_CACHE_SECONDS, WEATHER_MAX_STALE_SECONDS)
 
 
+def weather_area(lat: float, lng: float) -> str:
+    """Places in the same area share one reading."""
+    return h3.latlng_to_cell(lat, lng, WEATHER_CELL_RESOLUTION)
+
+
 def get_weather(lat: float, lng: float) -> tuple[float | None, bool]:
     """Returns (score 0-100 or None, is_stale)."""
-    cell = h3.latlng_to_cell(lat, lng, WEATHER_CELL_RESOLUTION)
+    cell = weather_area(lat, lng)
     score, state = _cache.get(cell, lambda: fetch_weather_score(lat, lng))
     return score, state == "stale"
 

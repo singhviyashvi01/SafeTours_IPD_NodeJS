@@ -4,7 +4,7 @@ import { cachedRiskAt, cachedCellsInBox } from './riskCache';
 /**
  * Risk API (backend /api/risk). Every call resolves to { success, data, error? } and never throws.
  *
- * A risk result has riskLevel SAFE | LOW | MODERATE | HIGH | EXTREME, or UNKNOWN when the backend
+ * A risk result has riskLevel GREEN | YELLOW | ORANGE | RED, or UNKNOWN when the backend
  * does not have enough data to say. totalRiskScore is null when the level is UNKNOWN: never show
  * UNKNOWN as "safe", and never render a null score as 0.
  */
@@ -63,7 +63,7 @@ export const riskService = {
     ),
 
   /** Risk cells (hexagons) inside a bounding box with level >= minLevel. */
-  getCells: ({ minLat, maxLat, minLng, maxLng, minLevel = 'LOW', includeUnknown = false }) =>
+  getCells: ({ minLat, maxLat, minLng, maxLng, minLevel = 'YELLOW', includeUnknown = false }) =>
     run(
       () => apiClient.get('/risk/cells', { params: { minLat, maxLat, minLng, maxLng, minLevel, includeUnknown } }),
       (d) => ({ data: d?.data || [], count: d?.count || 0, meta: d?.meta || {} }),
@@ -76,7 +76,7 @@ export const riskService = {
     ),
 
   /** Risk cells within radiusMeters of a point. */
-  getCellsAround(lat, lng, radiusMeters = 3000, minLevel = 'LOW') {
+  getCellsAround(lat, lng, radiusMeters = 3000, minLevel = 'YELLOW') {
     return this.getCells({ ...boundingBox(Number(lat), Number(lng), radiusMeters), minLevel });
   },
 

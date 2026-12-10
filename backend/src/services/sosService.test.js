@@ -94,7 +94,7 @@ const at = (sec) => new Date(NOW.getTime() + sec * 1000);
 const coords = { latitude: 19.07, longitude: 72.87, accuracy: 10, timestamp: NOW, approximate: false };
 const reset = () => { SOS.docs.length = 0; Contacts.docs.length = 0; Location.docs.length = 0; Object.values(calls).forEach((a) => (a.length = 0)); };
 const addContact = async () => Contacts.create({ user: USER, phone: '+911234567890' });
-const geoCheck = (extra = {}) => sosService.createSafetyCheck(USER, { trigger: 'GEOFENCE', coords, h3Index: 'cell1', riskLevel: 'HIGH', reason: 'x', ...extra }, NOW);
+const geoCheck = (extra = {}) => sosService.createSafetyCheck(USER, { trigger: 'GEOFENCE', coords, h3Index: 'cell1', riskLevel: 'ORANGE', reason: 'x', ...extra }, NOW);
 
 test('a safety check is pending with a persisted 60 s deadline and does NOT notify contacts yet', async () => {
   reset();

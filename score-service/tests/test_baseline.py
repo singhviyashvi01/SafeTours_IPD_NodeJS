@@ -287,7 +287,7 @@ class Endpoint(unittest.TestCase):
     def test_response_shape(self):
         body = self.post().json()
         self.assertEqual(set(body), {"score", "zone", "breakdown", "fallback", "confidence",
-                                     "unavailable", "stale", "reasons", "override"})
+                                     "unavailable", "stale", "reasons", "override", "top_factor"})
         self.assertEqual(set(body["breakdown"]), set(score_engine.WEIGHTS))
 
     def test_with_all_data_the_total_is_the_weighted_sum(self):
@@ -319,6 +319,29 @@ class Endpoint(unittest.TestCase):
         for at in (BANDRA, DELHI):
             body = self.post(at=at).json()
             self.assertEqual((body["score"], body["zone"], body["override"]), (100.0, "RED", "STAMPEDE reported nearby"))
+
+    def test_unknown_crowd_is_left_out(self):
+        body = self.post(crowd_count=None).json()
+        self.assertEqual((body["breakdown"]["crowd"], body["unavailable"], body["confidence"]), (None, ["crowd"], 0.9))
+
+    def batch(self, cells, **extra):
+        return self.client.post("/score/batch", json={"cells": cells, **extra}, headers={"X-API-Key": "test-key"})
+
+    def test_batch_matches_single_scoring(self):
+        cell = {"id": "a", "lat": BANDRA[0], "lng": BANDRA[1], "crowd_count": 5}
+        far = {"id": "b", "lat": DELHI[0], "lng": DELHI[1]}
+        calm = lambda points: [dict(self.CALM, events=[]) for _ in points]
+        with mock.patch.object(main, "get_news_statuses", side_effect=calm):
+            body = self.batch([cell, dict(cell, id="c"), far], at=NOON_IST.isoformat()).json()
+        got = {r["id"]: r for r in body["results"]}
+        self.assertEqual(got["a"]["score"], got["c"]["score"])
+        self.assertEqual((got["b"]["zone"], got["b"]["score"]), ("UNKNOWN", None))
+        self.assertEqual(self.weather.call_count, 2)  # one reading per area, not per cell
+        self.assertEqual(got["a"]["breakdown"]["time"], 20.0)  # scored for `at`
+
+    def test_batch_limits(self):
+        self.assertEqual(self.batch([]).status_code, 422)
+        self.assertEqual(self.client.post("/score/batch", json={"cells": []}).status_code, 422)
 
     def test_solo_multiplier(self):
         self.assertAlmostEqual(self.post(solo=True).json()["score"], self.post().json()["score"] * 1.08, places=1)

@@ -19,7 +19,7 @@ const cfg = {
 };
 const NOW = new Date('2026-10-03T12:00:00Z');
 const at = (minAgo, sec = 0) => new Date(NOW.getTime() - minAgo * 60000 + sec * 1000).toISOString();
-const resolveRisk = async (h3) => (h3.startsWith('danger') ? { riskLevel: 'HIGH', totalRisk: 70 } : h3.startsWith('unknown') ? { riskLevel: 'UNKNOWN', totalRisk: null } : { riskLevel: 'LOW', totalRisk: 30 });
+const resolveRisk = async (h3) => (h3.startsWith('danger') ? { riskLevel: 'ORANGE', totalRisk: 70 } : h3.startsWith('unknown') ? { riskLevel: 'UNKNOWN', totalRisk: null } : { riskLevel: 'YELLOW', totalRisk: 30 });
 // Readings in these tests have a known accuracy (10 m) unless a test sets the key itself (null / undefined = unknown).
 const run = (state, readings) => processReadings(state, readings.map((r) => ('accuracy' in r ? r : { ...r, accuracy: 10 })), { resolveRisk, now: NOW, cfg });
 

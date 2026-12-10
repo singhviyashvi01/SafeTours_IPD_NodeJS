@@ -6,16 +6,15 @@ import { NEARBY_TYPES } from '../services/nearby';
 import { buildMapHtml } from '../map/mapHtml';
 
 const PALETTE = {
-    SAFE: { fill: 'rgba(34, 197, 94, 0.3)', stroke: '#15803d', solid: '#22c55e', label: 'Safe' },
-    LOW: { fill: 'rgba(250, 204, 21, 0.35)', stroke: '#ca8a04', solid: '#facc15', label: 'Low Risk' },
-    MODERATE: { fill: 'rgba(249, 115, 22, 0.4)', stroke: '#c2410c', solid: '#f97316', label: 'Moderate Risk' },
-    HIGH: { fill: 'rgba(225, 29, 72, 0.45)', stroke: '#be123c', solid: colors.error || '#e11d48', label: 'High Risk' },
-    EXTREME: { fill: 'rgba(186, 26, 26, 0.55)', stroke: '#7f1d1d', solid: '#991b1b', label: 'Extreme Risk' },
+    GREEN: { fill: 'rgba(34, 197, 94, 0.3)', stroke: '#15803d', solid: '#22c55e', label: 'Safe' },
+    YELLOW: { fill: 'rgba(250, 204, 21, 0.35)', stroke: '#ca8a04', solid: '#facc15', label: 'Low Risk' },
+    ORANGE: { fill: 'rgba(249, 115, 22, 0.4)', stroke: '#c2410c', solid: '#f97316', label: 'Moderate Risk' },
+    RED: { fill: 'rgba(225, 29, 72, 0.45)', stroke: '#be123c', solid: colors.error || '#e11d48', label: 'High Risk' },
     UNKNOWN: { fill: 'rgba(148, 163, 184, 0.25)', stroke: '#64748b', solid: '#94a3b8', label: 'Not enough data' },
 };
 
 /**
- * Colours for a backend risk level (SAFE | LOW | MODERATE | HIGH | EXTREME | UNKNOWN).
+ * Colours for a backend risk level (GREEN | YELLOW | ORANGE | RED | UNKNOWN).
  * A missing/unrecognised level is UNKNOWN, never SAFE.
  */
 export const getRiskColors = (riskLevel) => {

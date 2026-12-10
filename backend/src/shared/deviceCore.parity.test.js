@@ -42,9 +42,9 @@ const S = (s, t = at) => ({ h3Index: 'safe', timestamp: t(s), accuracy: 10 });
 const U = (s, t = at) => ({ h3Index: 'unknown', timestamp: t(s), accuracy: 10 });
 
 const risks = {
-  danger: { riskLevel: 'HIGH', totalRisk: 70 },
-  border: { riskLevel: 'MODERATE', totalRisk: 55 },
-  safe: { riskLevel: 'LOW', totalRisk: 30 },
+  danger: { riskLevel: 'ORANGE', totalRisk: 70 },
+  border: { riskLevel: 'YELLOW', totalRisk: 55 },
+  safe: { riskLevel: 'YELLOW', totalRisk: 30 },
   unknown: { riskLevel: 'UNKNOWN', totalRisk: null },
 };
 const resolveRisk = async (h3) => risks[h3];

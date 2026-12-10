@@ -10,7 +10,7 @@ const NOW = new Date('2026-10-06T06:30:00Z'); // 12:00 IST (day)
 const NIGHT = new Date('2026-10-06T18:30:00Z'); // 00:00 IST
 const cell = h3.latLngToCell(19.0178, 72.8478, 9);
 
-const row = (over = {}) => ({ h3Index: cell, level: 'HIGH', score: 70, baseRisk: 70, confidence: 0.7, lowConfidence: false, demo: false, fetchedAt: NOW.getTime() - 3600000, ...over });
+const row = (over = {}) => ({ h3Index: cell, level: 'ORANGE', score: 70, baseRisk: 70, confidence: 0.7, lowConfidence: false, demo: false, fetchedAt: NOW.getTime() - 3600000, ...over });
 const at = (sec) => NOW.getTime() - 60000 + sec * 1000;
 const reading = (sec, extra = {}) => ({ h3Index: cell, timestamp: at(sec), latitude: 19.0178, longitude: 72.8478, accuracy: 10, ...extra });
 
@@ -32,10 +32,16 @@ test('the time-of-day modifier is re-applied to baseRisk offline (night > day) u
   const night = cellRiskAt(row({ baseRisk: 50, score: 50 }), NIGHT.getTime(), cfg.risk);
   assert.equal(day.totalRisk, 50);
   assert.equal(night.totalRisk, 60);
-  assert.equal(night.riskLevel, 'HIGH');
-  assert.equal(day.riskLevel, 'MODERATE');
+  assert.equal(night.riskLevel, 'ORANGE');
+  assert.equal(day.riskLevel, 'YELLOW');
   // clamped
   assert.equal(cellRiskAt(row({ baseRisk: 95 }), NIGHT.getTime(), cfg.risk).totalRisk, 100);
+});
+
+test('a score from the score service already includes the time of day, so it is not multiplied again', () => {
+  const r = cellRiskAt(row({ baseRisk: null, score: 50 }), NIGHT.getTime(), cfg.risk);
+  assert.equal(r.totalRisk, 50);
+  assert.equal(r.riskLevel, 'YELLOW');
 });
 
 test('demo / lowConfidence flags survive the cache', () => {
@@ -51,7 +57,7 @@ test('offline dwell: ENTER after 3 consecutive danger readings, tagged source "d
   assert.equal(r.source, 'device');
   assert.deepEqual(r.events.map((e) => e.event), ['ENTER']);
   assert.equal(r.state.phase, 'IN_DANGER');
-  assert.equal(r.events[0].riskLevel, 'HIGH');
+  assert.equal(r.events[0].riskLevel, 'ORANGE');
 });
 
 test('offline hysteresis: scores between exit (52) and enter (60) keep you inside; below 52 for 3 readings exits', async () => {

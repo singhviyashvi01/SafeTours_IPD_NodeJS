@@ -38,7 +38,7 @@ test('all five components present: plain weighted mean', () => {
   assert.equal(r.breakdown.community.noReports, true);
   assert.equal(r.notes.length, 1);
   assert.equal(r.lowConfidence, false);
-  assert.equal(r.level, 'MODERATE');
+  assert.equal(r.level, 'YELLOW');
   assert.equal(r.topFactor, 'crime');
 });
 
@@ -56,7 +56,7 @@ test('missing crime: weights renormalised, confidence lowered, lowConfidence fla
   assert.ok(r.missing.includes('crime'));
   assert.ok(r.lowConfidenceReasons.includes('crime data unavailable'));
   assert.equal(r.breakdown.crime.score, null);
-  assert.equal(r.level, 'LOW');
+  assert.equal(r.level, 'YELLOW');
 });
 
 test('too little coverage yields UNKNOWN instead of an invented level', () => {
@@ -135,7 +135,7 @@ test('time modifier: wrap-around night band, evening band, festival boost', () =
   assert.equal(f.combinedMultiplier, 1.1);
 });
 
-test('level thresholds are 20 / 40 / 60 / 80', () => {
+test('zone thresholds are those of the score service: 30 / 55 / 75', () => {
   const at = (s) =>
     evaluate({
       components: {
@@ -149,16 +149,14 @@ test('level thresholds are 20 / 40 / 60 / 80', () => {
       now: NOON_IST,
     });
   const cases = [
-    [0, 'SAFE'],
-    [19.9, 'SAFE'],
-    [20, 'LOW'],
-    [39.9, 'LOW'],
-    [40, 'MODERATE'],
-    [59.9, 'MODERATE'],
-    [60, 'HIGH'],
-    [79.9, 'HIGH'],
-    [80, 'EXTREME'],
-    [100, 'EXTREME'],
+    [0, 'GREEN'],
+    [30, 'GREEN'],
+    [30.1, 'YELLOW'],
+    [55, 'YELLOW'],
+    [55.1, 'ORANGE'],
+    [75, 'ORANGE'],
+    [75.1, 'RED'],
+    [100, 'RED'],
   ];
   for (const [score, level] of cases) assert.equal(at(score).level, level, `score ${score}`);
 });

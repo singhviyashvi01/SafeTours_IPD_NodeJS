@@ -246,15 +246,16 @@ function print(details) {
     console.log('-'.repeat(100));
     for (const { p, v } of details) {
       console.log(`${p.name}  cell ${v.h3Index}`);
-      for (const k of Object.keys(riskCfg.components)) {
+      for (const k of Object.keys(v.breakdown)) {
         const d = v.componentDetails[k] || {};
         const score = v.breakdown[k];
-        const note = [d.status, d.stale ? 'stale' : null, d.demo ? 'DEMO' : null, d.lowConfidence && !d.demo ? 'lowConfidence' : null, d.noReports ? 'no reports' : null, d.reports ? `${d.reports} report(s)` : null, `weight ${d.appliedWeight}`]
+        const note = [d.status, d.stale ? 'stale' : null, d.demo ? 'DEMO' : null, d.lowConfidence && !d.demo ? 'lowConfidence' : null, d.noReports ? 'no reports' : null, d.reports ? `${d.reports} report(s)` : null, d.appliedWeight === null ? null : `weight ${d.appliedWeight}`]
           .filter(Boolean)
           .join(', ');
         console.log(`    ${k.padEnd(10)} ${score === null || score === undefined ? '  -  ' : String(score).padStart(5)}   ${note}`);
       }
-      console.log(`    time modifier: ${v.modifiers.time ? v.modifiers.time.label : '-'} x${v.modifiers.combinedMultiplier}${v.notes && v.notes.length ? `; note: ${v.notes[0]}` : ''}`);
+      const timing = v.modifiers ? `time modifier: ${v.modifiers.time ? v.modifiers.time.label : '-'} x${v.modifiers.combinedMultiplier}` : 'time of day is one of the factors';
+      console.log(`    scored by ${v.engine}; ${timing}${v.notes && v.notes.length ? `; note: ${v.notes[0]}` : ''}`);
     }
   }
 }
