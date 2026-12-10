@@ -44,7 +44,33 @@ scores with its own engine and says "Backup scoring" next to the score.
 | Endpoint | Use |
 |---|---|
 | `POST /score` | one place |
-| `POST /score/batch` | up to 3000 places in one call: `{"cells":[{"id","lat","lng","crowd_count"?,"community_reports"?}],"solo"?,"at"?}` |
+| `POST /score/batch` | up to 3000 places in one call: `{"cells":[{"id","lat","lng","crowd_count"?,"activity"?,"community_reports"?}],"solo"?,"at"?}` |
+| `POST /crowd/observations` | users per hex, sent by the backend every 15 minutes |
+
+## The two engines
+
+Set `RISK_ENGINE` in `.env`, then restart this service.
+
+| Value | Users see | Also |
+|---|---|---|
+| `shadow` (default) | v1, as before | v2 runs beside it and is written to the feature log |
+| `v2` | v2 | |
+| `v1` | v1 | v2 does not run |
+
+```powershell
+.venv\Scripts\python scenarios.py       # the situations v2 must get right, v1 against v2
+.venv\Scripts\python shadow_report.py   # what v2 would have changed, from real traffic
+.venv\Scripts\python ahp.py             # check the factor weights (changes nothing)
+```
+
+**v2 in short** (`engine_v2.py`): the same team weights, but saturating factor curves, interaction terms
+(night with no people, far from police or hospital, bad weather, festival crowding, solo at night),
+confirmed severe events that cannot be averaged away, and a confidence value. The crowd factor compares
+with what is normal for that place and hour once three weeks of history exist (`crowd_model.py`).
+The coefficients are a hand-calibrated starting point, not learned from data.
+
+The local file `safetours_service.db` holds the crowd history (8 weeks) and the feature log (one row per
+hex per hour, 90 days). No user IDs are stored.
 
 ## Reading the answer
 
@@ -70,5 +96,5 @@ scores with its own engine and says "Backup scoring" next to the score.
 
 - News matching uses rules, so some figures of speech can still slip through (Phase 4 replaces this).
 - A news event can only force RED if it names one of the 43 localities in `gazetteer.py`.
-- Calm daytime areas never reach ORANGE with the current weighted formula (Phase 3).
-- The crowd score is unchanged: 0 users still reads as isolated (Phase 3).
+- With v2 too, calm daytime areas stay GREEN or YELLOW unless there is a confirmed event or a crush.
+- The crowd baseline needs at least 20 active users and three weeks of history; until then it is not used.

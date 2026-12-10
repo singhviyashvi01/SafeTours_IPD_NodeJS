@@ -67,6 +67,7 @@ function publicView(h3Index, cell, result) {
     override: result.override || null,
     riskLevel: result.level,
     totalRiskScore: result.totalRisk,
+    alertScore: result.alertScore ?? null,
     dataConfidence: result.dataConfidence,
     confidenceLabel: result.confidenceLabel,
     lowConfidence: result.lowConfidence,
@@ -97,6 +98,17 @@ async function loadFeeds() {
 const BACKUP_NOTE = 'Backup scoring: the score service is not reachable';
 
 /**
+ * How busy the places around a cell usually are right now, 0..1, from the hourly crowd model (stations,
+ * markets, ...). Left out when that data is missing, demo, or old.
+ */
+function activityOf(cell, now) {
+  const crowd = cell && cell.components && cell.components.crowd;
+  if (!crowd || !Number.isFinite(crowd.score) || !crowd.updatedAt || (crowd.meta && crowd.meta.demo)) return undefined;
+  const ageMinutes = (now.getTime() - new Date(crowd.updatedAt).getTime()) / 60000;
+  return Math.abs(ageMinutes) <= cfg.components.crowd.ttlMinutes ? crowd.score / 100 : undefined;
+}
+
+/**
  * Results for many cells ({ h3Index, cell }): from the score service, and from the Node engine for every
  * cell the service did not score. `engine: 'node'` skips the service (admin debug).
  */
@@ -107,7 +119,7 @@ async function evaluateMany(items, { now, feeds, engine }) {
       : await scoreService.scoreCells(
           items.map(({ h3Index, cell }) => {
             const [lat, lng] = cell && cell.center ? [cell.center.lat, cell.center.lng] : h3.cellToLatLng(h3Index);
-            return { h3Index, lat, lng };
+            return { h3Index, lat, lng, activity: activityOf(cell, now || new Date()) };
           }),
           { now }
         );

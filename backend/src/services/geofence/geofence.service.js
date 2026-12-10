@@ -101,7 +101,8 @@ const messageFor = (state, stepMessage) => {
 class GeofenceService {
   async resolveRisk(h3Index, ts) {
     const r = await cellRisk.getCellRisk(h3Index, { now: new Date(ts) });
-    return { riskLevel: r.riskLevel, totalRisk: r.totalRiskScore, dataConfidence: r.dataConfidence, lowConfidence: r.lowConfidence, cellId: r.cellId };
+    // engine v2 gives a slightly more cautious number for alerts when its data is thin
+    return { riskLevel: r.riskLevel, totalRisk: r.alertScore ?? r.totalRiskScore, dataConfidence: r.dataConfidence, lowConfidence: r.lowConfidence, cellId: r.cellId };
   }
 
   /**

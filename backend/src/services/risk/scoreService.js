@@ -1,7 +1,7 @@
 /**
  * Client of the Python score service.
  *
- * Sends each cell's location, community reports and crowd count to POST /score/batch and turns the answer
+ * Sends each cell's location, community reports, crowd count and usual busyness to POST /score/batch and turns the answer
  * into the same result shape riskEngine.evaluate() produces, so every caller works with either engine.
  * It never throws: a cell it cannot score is simply absent from the answer.
  */
@@ -91,6 +91,16 @@ function newsItemsFor(lat, lng, events) {
     }));
 }
 
+/** App users per cell from their latest positions. */
+function countByCell(positions) {
+  const counts = new Map();
+  for (const [lng, lat] of positions) {
+    const cell = h3.latLngToCell(lat, lng, 9);
+    counts.set(cell, (counts.get(cell) || 0) + 1);
+  }
+  return counts;
+}
+
 /** One answer of the service in the shape of riskEngine.evaluate(). */
 function toResult(answer, { ownReports = 0, now = new Date(), newsItems = [] } = {}) {
   const missing = answer.unavailable.map((k) => KEYS[k]);
@@ -120,6 +130,8 @@ function toResult(answer, { ownReports = 0, now = new Date(), newsItems = [] } =
 
   const notes = [];
   if (answer.override) notes.push(answer.override);
+  // engine v2 names the event or combination that raised the score
+  else if (answer.engine === 'v2' && answer.highlights.length) notes.push(...answer.highlights.slice(0, 2));
   else if (breakdown.news.score > 0 && answer.reasons[0]) notes.push(answer.reasons[0]);
   if (ownReports > 0 && breakdown.community.score === 0) {
     notes.push('Reports here do not count until another user confirms them');
@@ -128,6 +140,7 @@ function toResult(answer, { ownReports = 0, now = new Date(), newsItems = [] } =
   return {
     engine: 'score-service',
     totalRisk: answer.score,
+    alertScore: answer.alert_score ?? null, // v2 only: a little higher when data is thin
     level: answer.zone,
     override: answer.override || null,
     notes,
@@ -189,14 +202,7 @@ function createScoreService({
       incidents(now),
       positions(new Date(clock() - cfg.crowdWindowMinutes * 60000)),
     ]);
-    let crowd = null;
-    if (seen.length >= cfg.crowdMinActiveUsers) {
-      crowd = new Map();
-      for (const [lng, lat] of seen) {
-        const cell = h3.latLngToCell(lat, lng, 9);
-        crowd.set(cell, (crowd.get(cell) || 0) + 1);
-      }
-    }
+    const crowd = seen.length >= cfg.crowdMinActiveUsers ? countByCell(seen) : null;
     snapshot = { at: clock(), byCell: groupByCell(active), crowd };
     return snapshot;
   }
@@ -209,9 +215,17 @@ function createScoreService({
   }
 
   async function ask(batch, data, now, replay) {
-    const requested = batch.map(({ h3Index, lat, lng }) => {
+    const requested = batch.map(({ h3Index, lat, lng, activity }) => {
       const { reports, own } = reportsFor(h3Index, data.byCell, cfg);
-      return { own, body: { id: h3Index, lat, lng, community_reports: reports, ...(data.crowd ? { crowd_count: data.crowd.get(h3Index) || 0 } : {}) } };
+      const body = {
+        id: h3Index,
+        lat,
+        lng,
+        community_reports: reports,
+        ...(data.crowd ? { crowd_count: data.crowd.get(h3Index) || 0 } : {}),
+        ...(Number.isFinite(activity) ? { activity } : {}),
+      };
+      return { own, body };
     });
     const response = await http.post(
       `${cfg.url}/score/batch`,
@@ -229,7 +243,7 @@ function createScoreService({
   }
 
   /**
-   * @param {Array<{h3Index:string, lat:number, lng:number}>} cells
+   * @param {Array<{h3Index:string, lat:number, lng:number, activity?:number}>} cells
    * @returns {Promise<{results: Map<string, Object>, down: boolean}>} down = enabled but not answering
    */
   async function scoreCells(cells, { now = new Date() } = {}) {
@@ -264,13 +278,33 @@ function createScoreService({
     }
   }
 
+  /**
+   * Tells the service how many users are where right now, for its crowd history. Only counts, no user
+   * IDs. Never throws. @returns {Promise<boolean>} whether the service stored it
+   */
+  async function sendCrowdObservation() {
+    if (!enabled() || clock() < downUntil) return false;
+    try {
+      const seen = await positions(new Date(clock() - cfg.crowdWindowMinutes * 60000));
+      await http.post(
+        `${cfg.url}/crowd/observations`,
+        { at: new Date(clock()).toISOString(), total: seen.length, counts: Object.fromEntries(countByCell(seen)) },
+        { headers: { 'X-API-Key': cfg.apiKey }, timeout: cfg.timeoutMs }
+      );
+      return true;
+    } catch (error) {
+      logger.warn(`[scoreService] crowd observation not stored: ${error.response ? `HTTP ${error.response.status}` : error.code || error.message}`);
+      return false;
+    }
+  }
+
   /** Call when community reports change, so the next request re-scores. */
   function clearCache() {
     results.clear();
     snapshot = null;
   }
 
-  return { enabled, scoreCells, clearCache };
+  return { enabled, scoreCells, sendCrowdObservation, clearCache };
 }
 
 module.exports = { ...createScoreService(), createScoreService, reportsFor, toResult, newsItemsFor, groupByCell, severityOf };

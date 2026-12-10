@@ -6,6 +6,11 @@ CHANGE LOG (Phase 2): the Node backend now calls this service.
   - A community report may carry `id`, `category` and `text` (not scored yet; Phase 4 reads them).
   - New POST /score/batch scores many places in one call. The response gained `top_factor`.
 
+CHANGE LOG (Phase 3): engine v2.
+  - A batch cell may carry `activity` (0-1, how busy the places around usually are).
+  - The response gained `engine`, `highlights`, `alert_score` and, in shadow mode, `shadow`.
+  - New POST /crowd/observations feeds the crowd seasonality model.
+
 CHANGE LOG (Phase 1): response only. `score` and breakdown values may be null when there is no data,
 `zone` may be "UNKNOWN", and `confidence`, `unavailable`, `stale`, `reasons`, `override` were added.
 The request is unchanged.
@@ -75,6 +80,10 @@ class ScoreResponse(BaseModel):
     reasons: list[str]
     override: Optional[str] = Field(None, description="set when a confirmed critical event forced RED")
     top_factor: Optional[str] = Field(None, description="factor with the largest weighted contribution")
+    engine: str = Field("v1", description="which engine produced score and zone")
+    highlights: list[str] = Field(default_factory=list, description="v2: events and combinations that raised the score")
+    alert_score: Optional[float] = Field(None, description="v2: score used for alerts, higher when data is thin")
+    shadow: Optional[dict] = Field(None, description="shadow mode: {score, zone} of engine v2, not shown to users")
 
 
 MAX_BATCH_CELLS = 3000
@@ -86,6 +95,14 @@ class BatchCell(BaseModel):
     lng: float = Field(..., ge=-180, le=180)
     crowd_count: Optional[int] = Field(None, ge=0)
     community_reports: list[CommunityReport] = Field(default_factory=list)
+    activity: Optional[float] = Field(None, ge=0, le=1)
+
+
+class ObservationRequest(BaseModel):
+    """App users per hex at one moment. Hexes not listed had none."""
+    at: datetime
+    total: int = Field(..., ge=0, description="all active users, also outside the listed hexes")
+    counts: dict[str, int] = Field(default_factory=dict, max_length=20000)
 
 
 class BatchRequest(BaseModel):

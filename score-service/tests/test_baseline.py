@@ -266,6 +266,8 @@ class Endpoint(unittest.TestCase):
         self.patches = [
             mock.patch.object(db, "DB_PATH", ":memory:"),
             mock.patch.object(main, "refresh_if_old"),
+            mock.patch.object(main.store, "log_features"),  # storage has its own tests
+            mock.patch.object(main.store, "baselines", return_value={}),
             mock.patch.object(main, "get_weather", self.weather),
             mock.patch.object(main, "get_news_status", self.news),
         ]
@@ -287,7 +289,8 @@ class Endpoint(unittest.TestCase):
     def test_response_shape(self):
         body = self.post().json()
         self.assertEqual(set(body), {"score", "zone", "breakdown", "fallback", "confidence",
-                                     "unavailable", "stale", "reasons", "override", "top_factor"})
+                                     "unavailable", "stale", "reasons", "override", "top_factor",
+                                     "engine", "highlights", "alert_score", "shadow"})
         self.assertEqual(set(body["breakdown"]), set(score_engine.WEIGHTS))
 
     def test_with_all_data_the_total_is_the_weighted_sum(self):

@@ -41,6 +41,10 @@ const startServer = async () => {
     const { startCrowdScheduler } = require('./scheduler/crowdScheduler');
     startCrowdScheduler();
 
+    // Crowd history for the score service's seasonality model (user counts per cell, no user IDs).
+    const { startCrowdObservationScheduler } = require('./scheduler/crowdObservationScheduler');
+    startCrowdObservationScheduler();
+
     // Weather producer: one OpenWeather request per ~8 km region, written to every cell in it.
     const { startWeatherScheduler } = require('./scheduler/weatherScheduler');
     startWeatherScheduler();

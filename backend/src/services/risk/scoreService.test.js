@@ -30,6 +30,7 @@ function fakes({ zone = 'YELLOW', fail = false, active = [], seen = [] } = {}) {
       post: async (url, body, options) => {
         calls.push({ url, body, options });
         if (fail) throw Object.assign(new Error('refused'), { code: 'ECONNREFUSED' });
+        if (url.endsWith('/crowd/observations')) return { data: { stored: true } };
         return { data: { results: body.cells.map((c) => answer(c.id, { zone, score: zone === 'UNKNOWN' ? null : 42 })), news_events: [] } };
       },
     },
@@ -131,6 +132,23 @@ test('a cell the service has no data for is left to the Node engine', async () =
   const out = await service.scoreCells([{ h3Index: CELL, ...BANDRA }], { now: NOW });
   assert.equal(out.results.size, 0);
   assert.equal(out.down, false);
+});
+
+test('usual busyness is passed on, and v2 highlights and alert score come back', async () => {
+  const { service, calls } = fakes();
+  await service.scoreCells([{ h3Index: CELL, ...BANDRA, activity: 0.4 }], { now: NOW });
+  assert.equal(calls[0].body.cells[0].activity, 0.4);
+  const r = toResult(answer(CELL, { engine: 'v2', highlights: ['Late at night with few people around'], alert_score: 45 }), { now: NOW });
+  assert.equal(r.alertScore, 45);
+  assert.equal(r.notes[0], 'Late at night with few people around');
+});
+
+test('the crowd observation carries counts per cell and no user data', async () => {
+  const here = [BANDRA.lng, BANDRA.lat];
+  const { service, calls } = fakes({ seen: [here, here] });
+  assert.equal(await service.sendCrowdObservation(), true);
+  assert.equal(calls[0].url, 'http://score.test/crowd/observations');
+  assert.deepEqual(calls[0].body, { at: NOW.toISOString(), total: 2, counts: { [CELL]: 2 } });
 });
 
 test('without an API key, or switched off, the service is not called', async () => {

@@ -231,6 +231,7 @@ def evaluate(events: list, lat: float | None, lng: float | None, now: datetime) 
 
     if unconfirmed_near:
         result["delta"], result["reason"] = 0.3, unconfirmed_near
+        result["unconfirmed_critical"] = True
         return result
 
     distinct = {}
