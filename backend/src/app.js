@@ -113,6 +113,7 @@ app.use('/api/places', placesRoutes);
 app.use('/api/community', communityRoutes);
 app.use('/api/geofence', geofenceRoutes);
 app.use('/api/assistant', assistantRoutes);
+app.use('/api/relay', require('./routes/relay.routes')); // Bluetooth relay
 
 // ─── 404 handler ──────────────────────────────────────────────────────────────
 app.use((req, res) => {

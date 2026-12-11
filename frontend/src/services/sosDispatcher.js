@@ -6,6 +6,7 @@ import { connectivityStore } from '../connectivity/connectivityStore';
 import { contactsCache } from './contactsCache';
 import { profileService } from './profile';
 import { apiClient } from './apiClient';
+import { relayService } from './relayService';
 import { smsEnvironment, sendDirect, openComposer, requestSmsPermission } from './smsSender';
 import { locationBus } from '../utils/locationBus';
 import { planSms, emptySms, reduceDirect, reduceComposer, reduceNone, shouldRetrySms, contactsToRetry, uniqueContacts, findReusableSos, singleFlight } from '../offline/smsLogic';
@@ -250,6 +251,10 @@ async function createSos({ source = 'manual', reason = 'Manual SOS', journeyId, 
       if (fresh) await patch(handle, { location: fresh });
     }
 
+    // Bluetooth relay, alongside the text and the upload (not awaited; does nothing unless the user switched it on)
+    const stored = await read(handle);
+    relayService.sendAlert({ id: key, at: createdAt, location: (stored && stored.payload.location) || known, note, source });
+
     // 3) text the contacts from this phone, with or without internet
     await withTimeout(smsAfterPress(handle, { unattended }).catch(() => null), outboxCfg.smsFirstWaitMs);
 
@@ -286,6 +291,7 @@ export async function cancelSos(handle) {
   const row = await read(handle);
   if (!row) return { action: 'none', offerSafeSms: false, textedPhones: [], triggeredAt: Date.now() };
   const action = planCancel(row);
+  relayService.cancel(handle.key); // tells nearby phones to stop passing it on
   const sms = row.payload.sms || {};
   const texted = sms.outcome === 'sent' || sms.outcome === 'partial' ? sms.sentTo || [] : [];
   // After a composer was opened we cannot know who was texted: the follow-up goes to everyone it was opened for.

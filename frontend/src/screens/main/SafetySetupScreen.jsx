@@ -14,6 +14,7 @@ import { setupNotificationChannels } from '../../services/pushNotifications';
 import { explainAndRequestSmsPermission } from '../../utils/smsPermissionFlow';
 import { DEFAULT_SETTINGS, getGuardSettings, saveGuardSettings, ladderAllowed } from '../../utils/safetyGuard';
 import { RUNGS } from '../../offline/ladderCore';
+import { RelaySetupCard } from '../../components/RelayCards';
 
 /**
  * Safety setup: everything that has to be in place for SafeTours to alert somebody when the user cannot, with the
@@ -129,6 +130,9 @@ export const SafetySetupScreen = () => {
             </TouchableOpacity>
           ))}
         </View>
+
+        <Text variant="labelSm" color={colors.primary} style={styles.section}>WHEN THERE IS NO SIGNAL</Text>
+        <RelaySetupCard />
 
         <Text variant="labelSm" color={colors.primary} style={styles.section}>CHECKING ON YOU</Text>
         <View style={styles.card}>

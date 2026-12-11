@@ -8,6 +8,7 @@ import { stopBackgroundGeofence } from '../utils/backgroundGeofence';
 import { stopZoneAlerts } from '../utils/zoneAlerts';
 import { stopGuard } from '../utils/safetyGuard';
 import { safetyPin } from '../services/safetyPin';
+import { relayService } from '../services/relayService';
 
 const USER_CACHE_KEY = 'auth:user';
 const RESTORE_RETRY_MS = 30000;
@@ -163,6 +164,7 @@ export const AuthProvider = ({ children }) => {
       await stopBackgroundGeofence();
       await stopZoneAlerts();
       await stopGuard();
+      await relayService.clear();
       await safetyPin.clear().catch(() => {});
       await kvCache.set(USER_CACHE_KEY, null);
       await tokenStorage.clearTokens();

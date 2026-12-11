@@ -13,6 +13,7 @@ import { cancelSos, sendSafeFollowUp, resendSms } from '../../services/sosDispat
 import { useSosTrigger } from '../../context/SosTriggerContext';
 import { useOutbox } from '../../context/OutboxContext';
 import { SosStatusCard } from '../../components/SosStatusCard';
+import { RelayAlertCard } from '../../components/RelayCards';
 import { Toast } from '../../components/Toast';
 import { NearestHelpStrip } from '../../components/NearestHelpStrip';
 import { ensureWatching, getBestPosition } from '../../utils/locationWatcher';
@@ -303,6 +304,8 @@ export const SOSScreen = () => {
                         onResend={() => resendSms({ key: row.idempotencyKey, id: row.id, volatile: !row.id })}
                     />
                 ))}
+
+                <RelayAlertCard alertId={latest ? latest.row.idempotencyKey : null} />
 
                 {/* Big SOS Button */}
                 <View style={styles.sosButtonContainer}>

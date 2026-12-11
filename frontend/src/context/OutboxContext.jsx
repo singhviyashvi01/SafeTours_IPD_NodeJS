@@ -3,6 +3,7 @@ import { useAuth } from './AuthContext';
 import { useConnectivity } from './ConnectivityContext';
 import { outboxRunner } from '../services/outboxRunner';
 import { sosDispatcher, getSosRows } from '../services/sosDispatcher';
+import { relayService } from '../services/relayService';
 import { contactsCache } from '../services/contactsCache';
 import { profileService } from '../services/profile';
 import { sosView } from '../offline/smsLogic';
@@ -34,6 +35,7 @@ export const OutboxProvider = ({ children }) => {
   useEffect(() => {
     outboxRunner.start();
     sosDispatcher.start();
+    relayService.resume(); // also with no internet: a relay left on must run when there is no signal
     const offRunner = outboxRunner.subscribe((s) => {
       setSummary(s);
       loadSos();
@@ -51,6 +53,7 @@ export const OutboxProvider = ({ children }) => {
     if (!isAuthenticated || conn.state !== 'ONLINE') return;
     if (Date.now() - lastCopies.current < REFRESH_COPIES_MS) return;
     lastCopies.current = Date.now();
+    relayService.resume(); // restart a relay the user left on, with a fresh identity
     contactsCache.refresh();
     profileService.getProfile().catch(() => {});
   }, [isAuthenticated, conn.state]);

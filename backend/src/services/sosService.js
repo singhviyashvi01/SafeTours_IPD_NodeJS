@@ -149,7 +149,9 @@ function normaliseSms(s) {
 
 class SOSService {
   /** Manual SOS. Active immediately; an existing pending check is escalated instead of duplicated. */
-  async createManual(userId, { location, journeyId, reason, idempotencyKey, clientCreatedAt, clientSms, trigger, silent }, now = new Date()) {
+  // allowNoContacts / allowNoLocation: a Bluetooth-relayed SOS is kept for reference even when there is nobody to
+  // alert or no position (services/relay/relayService.js). Ordinary requests are unchanged.
+  async createManual(userId, { location, journeyId, reason, idempotencyKey, clientCreatedAt, clientSms, trigger, silent, allowNoContacts, allowNoLocation }, now = new Date()) {
     const quiet = trigger === 'DURESS' && Boolean(silent);
     if (idempotencyKey) {
       const same = await SOSHistory.findOne({ user: userId, idempotencyKey });
@@ -165,9 +167,12 @@ class SOSService {
       return { record: view(open, now), duplicate: true, alreadyActive: true };
     }
 
-    const coords = await resolveCoords(userId, location, now);
+    const coords = await resolveCoords(userId, location, now).catch((e) => {
+      if (allowNoLocation) return undefined;
+      throw e;
+    });
     const contacts = await EmergencyContact.countDocuments({ user: userId });
-    if (contacts === 0) {
+    if (contacts === 0 && !allowNoContacts) {
       throw new ApiError(400, 'No emergency contacts found. Add at least one emergency contact before sending an SOS.');
     }
 
