@@ -62,7 +62,7 @@ const distanceMeters = (lat1, lon1, lat2, lon2) => {
  */
 async function buildContext({ userId, location, connectivity = null, now = new Date() }, deps = defaultDeps()) {
   const unavailable = [];
-  const ctx = { source: 'server', connectivity: connectivity || null, now: now.toISOString(), location: null, risk: null, weather: null, nearby: null, journey: null, community: null };
+  const ctx = { source: 'server', connectivity: connectivity || null, now: now.toISOString(), localTimeIST: new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }).format(now), location: null, risk: null, weather: null, nearby: null, journey: null, community: null };
   const untrusted = { communityNotes: [] };
 
   const hasFix = location && Number.isFinite(Number(location.latitude)) && Number.isFinite(Number(location.longitude));
@@ -122,7 +122,7 @@ async function buildContext({ userId, location, connectivity = null, now = new D
     })(),
     (async () => {
       try {
-        const n = await withTimeout(Promise.resolve(deps.nearby(lat, lng)), t, 'nearby');
+        const n = await withTimeout(Promise.resolve(deps.nearby(lat, lng)), cfg.context.nearbyTimeoutMs, 'nearby');
         if (n.status === 'unavailable') throw new Error('unavailable');
         const nearest = {};
         for (const [type, list] of Object.entries(n.nearest || {})) {

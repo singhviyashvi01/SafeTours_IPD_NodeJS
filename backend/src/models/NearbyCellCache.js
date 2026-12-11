@@ -14,7 +14,8 @@ const nearbyCellCacheSchema = new mongoose.Schema(
       {
         _id: false,
         id: String,
-        type: String,
+        // A field called "type" must be declared like this: `type: String` would turn each place into a plain string.
+        type: { type: String },
         name: { type: String, default: null },
         lat: Number,
         lng: Number,

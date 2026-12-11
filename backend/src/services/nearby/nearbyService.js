@@ -37,7 +37,8 @@ function defaultDeps() {
         if (!entries.length) return;
         await NearbyCellCache.bulkWrite(
           entries.map((e) => ({ updateOne: { filter: { cell: e.cell }, update: { $set: e }, upsert: true } })),
-          { ordered: false }
+          // without throwOnValidationError Mongoose drops an invalid entry without a word
+          { ordered: false, throwOnValidationError: true }
         );
       },
     },

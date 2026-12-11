@@ -77,11 +77,17 @@ const geoapify = {
     let coverageRadiusMeters = Infinity;
     let credits = 0;
 
-    for (const [typeKey, def] of Object.entries(cfg.types)) {
-      const response = await axios.get(cfg.geoapify.url, {
+    // The types are requested together: one after another took longer than the assistant could wait.
+    const answers = await Promise.all(Object.entries(cfg.types).map(async ([typeKey, def]) => ({
+      typeKey,
+      def,
+      response: await axios.get(cfg.geoapify.url, {
         params: { categories: def.geoapify, filter: rect, bias: `proximity:${center.lng},${center.lat}`, limit: def.fetchLimit, apiKey },
         timeout: cfg.geoapify.timeoutMs,
-      });
+      }),
+    })));
+
+    for (const { typeKey, def, response } of answers) {
       const features = response?.data?.features || [];
       const parsed = parseGeoapifyFeatures(features, typeKey);
       credits += Math.max(1, Math.ceil(features.length / 20));

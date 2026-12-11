@@ -25,6 +25,9 @@ module.exports = {
     maxOutputTokens: 700,
   },
 
+  // Look-ups the model may ask for (services/assistant/tools.js). The app waits 25 s for an answer in all.
+  tools: { maxRounds: 2, timeoutMs: 9000, totalBudgetMs: 22000 },
+
   // Request limits
   maxMessageChars: 500,
   maxHistoryTurns: 8,
@@ -37,6 +40,8 @@ module.exports = {
     incidentTextChars: 140,
     nearbyRadiusM: 3000,
     perPartTimeoutMs: 4000,
+    // Places not cached yet come from an outside provider, which needs longer than the database reads.
+    nearbyTimeoutMs: 9000,
   },
 
   // Per-user rate limits (see middleware/rateLimiters.js)
