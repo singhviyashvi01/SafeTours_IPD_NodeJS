@@ -55,6 +55,8 @@ const senders = {
       ...(p.location ? { location: p.location } : {}),
       ...(p.journeyId ? { journeyId: p.journeyId } : {}),
       reason: p.reason || 'Manual SOS',
+      ...(p.trigger ? { trigger: p.trigger } : {}),
+      ...(p.silent ? { silent: true } : {}),
       clientCreatedAt: iso(row.createdAt),
       ...(sms ? { sms } : {}),
     };

@@ -24,6 +24,9 @@ const validateCreateSOS = [
   body('sms.sentTo.*').optional().isString().isLength({ max: 32 }),
   body('sms.total').optional({ nullable: true }).isInt({ min: 0, max: 50 }).toInt(),
   body('sms.attemptedAt').optional({ nullable: true }).isISO8601(),
+  // Sent by the phone's escalation ladder: nobody answered, or the duress code was entered.
+  body('trigger').optional({ nullable: true }).isIn(['NO_RESPONSE', 'DURESS']).withMessage('trigger must be NO_RESPONSE or DURESS.'),
+  body('silent').optional({ nullable: true }).isBoolean().withMessage('silent must be true or false.').toBoolean(),
 ];
 
 const validateSosId = [param('id').custom(objectId)];

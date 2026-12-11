@@ -45,6 +45,8 @@ router.get('/config/client', (req, res) => {
       festivals: riskCfg.festivals.map(({ name, start, end, riskBoost }) => ({ name, start, end, riskBoost })),
     },
     zones: { enabled: process.env.ZONE_ALERTS !== 'false' }, // switch zone notifications off for every phone
+    ladder: { enabled: process.env.SOS_LADDER !== 'false' }, // switch the phone's escalation ladder off
+    routes: { anomaliesEnabled: process.env.JOURNEY_ANOMALIES !== 'false' }, // switch route and wrong-way checks off
     nearby: { resolution: nearbyCfg.resolution, defaultRadius: nearbyCfg.radius.default },
   });
 });

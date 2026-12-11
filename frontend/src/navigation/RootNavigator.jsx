@@ -14,6 +14,7 @@ import { MedicalIdScreen } from '../screens/main/MedicalIdScreen';
 import { JourneyHistoryScreen } from '../screens/main/JourneyHistoryScreen';
 import { SOSHistoryScreen } from '../screens/main/SOSHistoryScreen';
 import { LiveJourneyScreen } from '../screens/main/LiveJourneyScreen';
+import { SafetySetupScreen } from '../screens/main/SafetySetupScreen';
 import { useAuth } from '../context/AuthContext';
 import { SidebarProvider } from '../context/SidebarContext';
 import { navigationRef } from './navigationRef';
@@ -33,6 +34,7 @@ const MainNavigator = () => (
     <Stack.Screen name="JourneyHistory" component={JourneyHistoryScreen} />
     <Stack.Screen name="SOSHistory" component={SOSHistoryScreen} />
     <Stack.Screen name="LiveJourney" component={LiveJourneyScreen} />
+    <Stack.Screen name="SafetySetup" component={SafetySetupScreen} />
   </Stack.Navigator>
 );
 

@@ -11,8 +11,8 @@ import { createPressDetector } from '../offline/pressDetector';
 import { hardware as hwCfg, sos as sosCfg } from '../offline/offlineConfig';
 
 /**
- * SosTriggerContext: the shared "start an SOS with a 3-second cancel window" for triggers that can fire by
- * accident (volume buttons, the notification shortcut). The on-screen SOS button keeps its own behaviour.
+ * SosTriggerContext: the shared "start an SOS with a 3-second cancel window" used by every manual trigger: the
+ * on-screen SOS button, the volume buttons and the notification shortcut.
  *
  * Hardware trigger, honestly
  *   - It is FOREGROUND ONLY: triple press of a volume button while the app is open and in front.
@@ -54,6 +54,7 @@ export const SosTriggerProvider = ({ children }) => {
   const [shortcutEnabled, setShortcutEnabled] = useState(false);
   const timerRef = useRef(null);
   const sourceRef = useRef(null);
+  const detailsRef = useRef({});
   const detector = useRef(createPressDetector(hwCfg)).current;
 
   const stop = useCallback(() => {
@@ -68,16 +69,17 @@ export const SosTriggerProvider = ({ children }) => {
     stop();
     if (navigationRef.isReady()) navigationRef.navigate('SOS');
     try {
-      await triggerSos({ source, reason: source === 'hardware' ? 'SOS from the volume buttons.' : source === 'notification' ? 'SOS from the notification shortcut.' : 'SOS triggered.' });
+      await triggerSos({ source, reason: source === 'hardware' ? 'SOS from the volume buttons.' : source === 'notification' ? 'SOS from the notification shortcut.' : 'SOS triggered.', ...detailsRef.current });
     } catch (e) {
       console.warn('[sos] trigger failed:', e.message);
     }
   }, [stop]);
 
   /** Starts the cancel window; the SOS is created when it reaches zero. A second request while counting is ignored. */
-  const requestSos = useCallback((source = 'manual') => {
+  const requestSos = useCallback((source = 'manual', details = {}) => {
     if (timerRef.current) return;
     sourceRef.current = source;
+    detailsRef.current = details; // reason, journey and position known by the screen that asked
     let left = sosCfg.countdownSeconds;
     setCountdown({ source, left });
     Vibration.vibrate([0, 300, 200, 300, 200, 300], true);

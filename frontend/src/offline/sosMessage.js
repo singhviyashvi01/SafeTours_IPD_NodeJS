@@ -10,6 +10,7 @@
  *   1. the custom text is shortened, then removed
  *   2. the accuracy is removed
  *   3. the name is shortened to 20 characters
+ * A `note` (no reply to a safety check, silent alert) is never cut.
  */
 const GSM7_BASIC = '@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞ\u001bÆæßÉ !"#¤%&\'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà';
 const GSM7_EXT = '^{}\\[~]|€\f';
@@ -51,7 +52,7 @@ const hasFix = (lat, lng) => Number.isFinite(lat) && Number.isFinite(lng);
  * @param {{name?:string, lat?:number, lng?:number, accuracy?:number, fixAt?:number|string, staleFixMs?:number, triggeredAt:number|Date, customText?:string, maxSegments?:number}} p
  * @returns {{text:string, encoding:string, segments:number, units:number, cut:string[]}}
  */
-function buildSosSms({ name, lat, lng, accuracy, fixAt, staleFixMs = 5 * 60 * 1000, triggeredAt, customText, maxSegments = 2 }) {
+function buildSosSms({ name, lat, lng, accuracy, fixAt, staleFixMs = 5 * 60 * 1000, triggeredAt, customText, note, maxSegments = 2 }) {
   const cut = [];
   let who = oneLine(name) || 'A SafeTours user';
   let custom = oneLine(customText);
@@ -61,7 +62,7 @@ function buildSosSms({ name, lat, lng, accuracy, fixAt, staleFixMs = 5 * 60 * 10
 
   const compose = () => {
     const loc = hasFix(lat, lng) ? ` Loc: ${mapsLink(lat, lng)}${acc !== null ? ` (+/-${acc}m)` : ''}${stale}` : ' Location unavailable.';
-    return `SafeTours SOS: ${who} needs help.${loc} ${formatIst(triggeredAt)}.${custom ? ` ${custom}` : ''}`;
+    return `SafeTours SOS: ${who} needs help.${note ? ` ${oneLine(note)}` : ''}${loc} ${formatIst(triggeredAt)}.${custom ? ` ${custom}` : ''}`;
   };
   const fits = (t) => measure(t).segments <= maxSegments;
 

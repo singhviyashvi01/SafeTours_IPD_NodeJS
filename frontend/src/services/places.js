@@ -61,7 +61,7 @@ export const placesService = {
     try {
       const res = await apiClient.get('/places/route', {
         params: { fromLat: from.latitude, fromLng: from.longitude, toLat: to.latitude, toLng: to.longitude, mode },
-        timeout: 15000,
+        timeout: 25000, // the server compares several routes
       });
       return { success: true, data: res.data?.data || null };
     } catch (error) {

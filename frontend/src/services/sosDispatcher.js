@@ -27,6 +27,10 @@ import { outbox as outboxCfg, sms as smsCfg } from '../offline/offlineConfig';
  * 4. A FAILED text (no signal / no service), or one never attempted because the app was killed, is retried on a timer
  *    for sms.retryWindowMs. The timer only runs while the app's JS is alive.
  *
+ * Unattended SOS (nobody pressed anything: no answer to a prompt, or the duress PIN) never opens a dialog or the
+ * message composer; it texts directly or records why it could not. A `silent` one (duress) is left out of every
+ * screen (getSosRows).
+ *
  * The UI reads the row (offline/smsLogic.sosView) and shows three separate facts: queued on the phone, SMS sent,
  * delivered to the server. It never says "sent" when only the local queue succeeded.
  */
@@ -81,7 +85,7 @@ function latestLocation(saved) {
 }
 
 // ── SMS ──────────────────────────────────────────────────────────────────────────────────────────
-async function smsContext() {
+async function smsContext(payload = {}) {
   let cached = await contactsCache.get();
   if ((!cached || cached.contacts.length === 0) && !connectivityStore.getState().isOffline) {
     await contactsCache.refresh();
@@ -96,7 +100,10 @@ async function smsContext() {
       /* offline: no name */
     }
   }
-  return { contacts: uniqueContacts(((cached && cached.contacts) || []).filter((c) => c.phone)), name: profile && profile.name, customText: profile && profile.customSosMessage };
+  // the emergency number, only on an automatic SOS of a user who opted in (offline/ladderCore.emergencyRecipient)
+  const extra = payload.emergencyNumber ? [{ name: 'Emergency number', phone: payload.emergencyNumber }] : [];
+  const list = ((cached && cached.contacts) || []).filter((c) => c.phone);
+  return { contacts: uniqueContacts([...list, ...extra]), name: profile && profile.name, customText: profile && profile.customSosMessage };
 }
 
 /**
@@ -114,14 +121,14 @@ async function attemptSms(handle, { force = false, background = false } = {}) {
     if (!row || row.payload.cancelled || row.payload.cancelRequested) return null;
     const prev = row.payload.sms || null;
     if (!force && prev && ['sent', 'composer_opened', 'no_permission'].includes(prev.outcome)) return prev;
-    const ctx = await smsContext();
+    const ctx = await smsContext(row.payload);
     const targets = contactsToRetry(prev, ctx.contacts);
     if (prev && targets.length === 0 && (prev.sentTo || []).length > 0) return prev; // everyone already has it
     const env = await smsEnvironment();
     const plan = planSms({ ...env, contactCount: targets.length });
     if (background && plan.strategy === 'composer') return prev;
     const loc = latestLocation(row.payload.location) || {};
-    const built = buildSosSms({ name: ctx.name, lat: loc.latitude, lng: loc.longitude, accuracy: loc.accuracy, fixAt: loc.timestamp, staleFixMs: smsCfg.staleFixMs, triggeredAt: row.createdAt, customText: ctx.customText, maxSegments: smsCfg.maxSegments });
+    const built = buildSosSms({ name: ctx.name, lat: loc.latitude, lng: loc.longitude, accuracy: loc.accuracy, fixAt: loc.timestamp, staleFixMs: smsCfg.staleFixMs, triggeredAt: row.createdAt, customText: ctx.customText, note: row.payload.note, maxSegments: smsCfg.maxSegments });
     const phones = targets.map((c) => c.phone);
     const now = Date.now();
     const report = (state) => ({ ...state, total: Math.max(state.total || 0, ctx.contacts.length), message: { text: built.text, segments: built.segments, encoding: built.encoding, cut: built.cut } });
@@ -152,7 +159,8 @@ async function attemptSms(handle, { force = false, background = false } = {}) {
  * The attempt that follows a press. Only here is SEND_SMS asked for, and only if it never was. An unanswered dialog
  * does not hold the SOS up: its answer sends the text whenever it comes (and nothing opens over the dialog meanwhile).
  */
-async function smsAfterPress(handle) {
+async function smsAfterPress(handle, { unattended = false } = {}) {
+  if (unattended) return attemptSms(handle, { background: true });
   const env = await smsEnvironment();
   if (env.directAvailable && env.permission === 'undetermined') {
     if (askingPermission) return null;
@@ -191,28 +199,37 @@ async function waitSettled(handle, ms) {
 
 // ── trigger ──────────────────────────────────────────────────────────────────────────────────────
 /**
- * @param {{source?:string, reason?:string, journeyId?:string, location?:Object}} p
+ * @param {{source?:string, reason?:string, journeyId?:string, location?:Object, unattended?:boolean, silent?:boolean,
+ *          note?:string, emergencyNumber?:string|null}} p
  * @returns {Promise<{handle:Object, queued:boolean, storage:boolean}>}
  */
 export const triggerSos = singleFlight(async (args = {}) => {
   // A double tap, or the volume buttons plus the screen button, must not make two SOS. singleFlight covers presses
   // while one is being created; after that, a recent SOS that was not cancelled is reused, and only contacts not
   // texted yet can get a text from it.
-  const existing = findReusableSos(await getSosRows(), Date.now());
+  // A silent SOS and a visible one never stand in for each other: a real press after a duress code must still show.
+  const rows = (await getSosRows({ includeSilent: true })).filter((r) => Boolean(r.payload.silent) === Boolean(args.silent));
+  const existing = findReusableSos(rows, Date.now());
   if (existing) {
     const handle = { key: existing.idempotencyKey, id: existing.id, volatile: !existing.id };
     emit();
-    if (existing.payload.deviceSms !== false) smsAfterPress(handle).catch(() => {});
+    if (args.emergencyNumber && !existing.payload.emergencyNumber) await patch(handle, { emergencyNumber: args.emergencyNumber });
+    if (existing.payload.deviceSms !== false) smsAfterPress(handle, args).catch(() => {});
     return { handle, queued: true, storage: Boolean(existing.id), reused: true };
   }
   return createSos(args);
 });
 
-async function createSos({ source = 'manual', reason = 'Manual SOS', journeyId, location } = {}) {
+const SERVER_TRIGGER = { no_response: 'NO_RESPONSE', duress: 'DURESS' };
+
+async function createSos({ source = 'manual', reason = 'Manual SOS', journeyId, location, unattended = false, silent = false, note, emergencyNumber } = {}) {
   const createdAt = Date.now();
   const key = newIdempotencyKey();
   const known = latestLocation(location);
-  const payload = { source, reason, journeyId: journeyId || undefined, location: known || undefined, deviceSms: true, holdUntil: createdAt + outboxCfg.smsHoldMs };
+  const payload = {
+    source, reason, journeyId: journeyId || undefined, location: known || undefined, deviceSms: true, holdUntil: createdAt + outboxCfg.smsHoldMs,
+    trigger: SERVER_TRIGGER[source], silent: silent || undefined, unattended: unattended || undefined, note, emergencyNumber: emergencyNumber || undefined,
+  };
 
   // 1) the outbox, before anything else (and before waiting for GPS)
   creatingKeys.add(key);
@@ -234,7 +251,7 @@ async function createSos({ source = 'manual', reason = 'Manual SOS', journeyId, 
     }
 
     // 3) text the contacts from this phone, with or without internet
-    await withTimeout(smsAfterPress(handle).catch(() => null), outboxCfg.smsFirstWaitMs);
+    await withTimeout(smsAfterPress(handle, { unattended }).catch(() => null), outboxCfg.smsFirstWaitMs);
 
     // 4) upload (a text still in flight carries on; the outbox uploads the report with what it has)
     if (!connectivityStore.getState().isOffline && enq.ok) {
@@ -335,17 +352,30 @@ export async function previewSosSms() {
 }
 
 // ── live SOS rows for the UI ─────────────────────────────────────────────────────────────────────
-export async function getSosRows() {
+export async function getSosRows({ includeSilent = false } = {}) {
   let rows = [];
   try {
     rows = await outboxStore.list({ types: ['sos'], limit: 20 });
   } catch (e) {
     /* storage unavailable */
   }
-  return [...rows, ...volatile.values()].filter((r) => !(r.payload && r.payload.cancelled)).sort((a, b) => b.createdAt - a.createdAt);
+  return [...rows, ...volatile.values()].filter((r) => !(r.payload && (r.payload.cancelled || (r.payload.silent && !includeSilent)))).sort((a, b) => b.createdAt - a.createdAt);
 }
 /** User pressed "Resend text": tries again, even after a composer was opened or permission was missing. */
 export const resendSms = (handle) => attemptSms(handle, { force: true });
+
+/** Tries again any SOS text that failed (called by the timer below and by background location updates). */
+export async function retryPendingSms() {
+  try {
+    for (const row of await getSosRows({ includeSilent: true })) {
+      if (creatingKeys.has(row.idempotencyKey)) continue;
+      if (row.payload.deviceSms === false || row.payload.cancelled || row.payload.cancelRequested) continue;
+      if (shouldRetrySms(row.payload.sms, { now: Date.now(), triggeredAt: row.createdAt, cfg: smsCfg })) await attemptSms({ key: row.idempotencyKey, id: row.id, volatile: !row.id }, { background: true });
+    }
+  } catch (e) {
+    /* storage unavailable */
+  }
+}
 
 export const getLastCancelled = () => lastCancelled;
 export const clearLastCancelled = () => { lastCancelled = null; emit(); };
@@ -368,18 +398,7 @@ export const sosDispatcher = {
       else if (row.payload.deviceSms !== false && !creatingKeys.has(row.idempotencyKey)) await attemptSms(handle, { background: true }); // a late upload: the server will not text, the phone does
       emit();
     });
-    retryTimer = setInterval(async () => {
-      try {
-        const rows = await getSosRows();
-        for (const row of rows) {
-          if (creatingKeys.has(row.idempotencyKey)) continue;
-          if (row.payload.deviceSms === false || row.payload.cancelled || row.payload.cancelRequested) continue;
-          if (shouldRetrySms(row.payload.sms, { now: Date.now(), triggeredAt: row.createdAt, cfg: smsCfg })) attemptSms({ key: row.idempotencyKey, id: row.id, volatile: !row.id }, { background: true });
-        }
-      } catch (e) {
-        /* storage unavailable */
-      }
-    }, 10000);
+    retryTimer = setInterval(retryPendingSms, 10000);
   },
 
   stop() {

@@ -9,7 +9,8 @@ import { journeyService } from '../../services/journeys';
 import { sosService } from '../../services/sos';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useSidebar } from '../../context/SidebarContext';
-import { triggerSos, cancelSos, sendSafeFollowUp, resendSms } from '../../services/sosDispatcher';
+import { cancelSos, sendSafeFollowUp, resendSms } from '../../services/sosDispatcher';
+import { useSosTrigger } from '../../context/SosTriggerContext';
 import { useOutbox } from '../../context/OutboxContext';
 import { SosStatusCard } from '../../components/SosStatusCard';
 import { Toast } from '../../components/Toast';
@@ -150,20 +151,16 @@ export const SOSScreen = () => {
 
     // The SOS is written to the outbox first, then sent / texted (services/sosDispatcher.js). The screen does not wait
     // for all of that: the status card below follows the real state (queued / SMS sent / delivered to server).
-    const handleSOSPress = async () => {
+    // A 3-second window to cancel an accidental press, then the SOS goes to the contacts only.
+    const { requestSos } = useSosTrigger();
+    const handleSOSPress = () => {
         if (isSubmitting) return;
-        setIsSubmitting(true);
         setSosError(null);
-        triggerSos({
-            source: 'manual',
+        requestSos('manual', {
             reason: 'Manual SOS button pressed by user.',
             journeyId: activeJourney?._id,
             location: userLocation || undefined, // no timestamp: this fix's age is unknown, and it must not read as "now"
-        }).catch((err) => {
-            setSosError(err.message || 'Could not start the SOS. Call your local emergency number.');
         });
-        // the row shows up in the outbox within a moment; keep the button locked just long enough to avoid a double tap
-        setTimeout(() => setIsSubmitting(false), 1500);
     };
 
     const confirmFollowUp = (result) => {

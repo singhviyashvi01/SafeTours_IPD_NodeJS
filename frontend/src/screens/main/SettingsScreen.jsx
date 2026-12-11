@@ -194,6 +194,16 @@ export const SettingsScreen = () => {
                     />
                 </View>
 
+                <SectionHeader title="SAFETY SETUP" />
+                <View style={styles.sectionCard}>
+                    <SettingsRow
+                        icon="shield-checkmark"
+                        title="Permissions, stop checks and PINs"
+                        subtitle="What SafeTours needs to alert your contacts when you cannot"
+                        onPress={() => navigation.navigate('SafetySetup')}
+                    />
+                </View>
+
                 <ZoneAlertSettings />
 
                 <SectionHeader title="DATA & STORAGE" />

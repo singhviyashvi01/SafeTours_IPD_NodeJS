@@ -23,6 +23,10 @@ const logger = require('../utils/logger');
  *  - One pending-or-active record per user. Idempotency keys make retried requests return the
  *    original record instead of creating another.
  *
+ *  - The phone's own ladder sends POST /api/sos with trigger NO_RESPONSE or DURESS. A DURESS record is `silent`:
+ *    the user gets no notification and does not see it while it is active, so someone watching the screen cannot
+ *    tell. A later ordinary SOS is not blocked by it.
+ *
  * Contacts are phone numbers, not app users: they are reached by SMS only (Twilio if configured, else
  * the server only logs and the app opens the on-device composer when it is open).
  */
@@ -105,6 +109,7 @@ async function dispatchEscalation(rec) {
 
     const when = formatIst(rec.triggeredAt || new Date());
     const lateNote = rec.lateDelivery ? ` It was triggered at ${when} and delivered ${formatLateBy(rec.lateBySeconds || 0)} late (no signal).` : '';
+    if (rec.metadata?.silent) return; // duress: nothing may appear on the user's own phone
     await notificationService.notify({
       userId: rec.user,
       type: 'SOS',
@@ -144,7 +149,8 @@ function normaliseSms(s) {
 
 class SOSService {
   /** Manual SOS. Active immediately; an existing pending check is escalated instead of duplicated. */
-  async createManual(userId, { location, journeyId, reason, idempotencyKey, clientCreatedAt, clientSms }, now = new Date()) {
+  async createManual(userId, { location, journeyId, reason, idempotencyKey, clientCreatedAt, clientSms, trigger, silent }, now = new Date()) {
+    const quiet = trigger === 'DURESS' && Boolean(silent);
     if (idempotencyKey) {
       const same = await SOSHistory.findOne({ user: userId, idempotencyKey });
       if (same) return { record: view(same, now), duplicate: true };
@@ -152,10 +158,10 @@ class SOSService {
 
     const open = await findOpen(userId);
     if (open && open.status === 'pending_confirmation') {
-      const escalated = await this.escalate(open._id, { by: 'user', clientSms, ...lateFields(clientCreatedAt, now) });
+      const escalated = await this.escalate(open._id, { by: trigger === 'NO_RESPONSE' ? 'timeout' : 'user', silent: quiet, clientSms, ...lateFields(clientCreatedAt, now) });
       return { record: view(escalated || open, now), duplicate: false, escalatedPending: true };
     }
-    if (open && open.status === 'active') {
+    if (open && open.status === 'active' && !(open.metadata?.silent && !quiet)) {
       return { record: view(open, now), duplicate: true, alreadyActive: true };
     }
 
@@ -172,8 +178,8 @@ class SOSService {
         user: userId,
         journey: await activeJourneyId(userId, journeyId),
         coords,
-        type: 'manual',
-        triggerSource: 'MANUAL',
+        type: trigger === 'NO_RESPONSE' ? 'automatic' : 'manual',
+        triggerSource: trigger || 'MANUAL',
         status: 'active',
         triggeredAt: late.triggeredAt,
         clientCreatedAt: late.clientCreatedAt,
@@ -182,7 +188,8 @@ class SOSService {
         receivedAt: now,
         clientSms: normaliseSms(clientSms),
         escalatedAt: now,
-        escalatedBy: 'user',
+        escalatedBy: trigger === 'NO_RESPONSE' ? 'timeout' : 'user',
+        metadata: quiet ? { silent: true } : {},
         reason: reason || 'Manual SOS',
         idempotencyKey: idempotencyKey || undefined,
       });
@@ -260,10 +267,11 @@ class SOSService {
    * pending_confirmation -> active, atomically (so a user "Send SOS now" racing the deadline
    * escalates once). Returns the updated record, or null if it was no longer pending.
    */
-  async escalate(sosId, { by, clientSms, triggeredAt, clientCreatedAt, lateDelivery, lateBySeconds }, now = new Date()) {
+  async escalate(sosId, { by, silent, clientSms, triggeredAt, clientCreatedAt, lateDelivery, lateBySeconds }, now = new Date()) {
     const set = { status: 'active', escalatedAt: now, escalatedBy: by, triggeredAt: triggeredAt || now, receivedAt: now };
     if (clientCreatedAt) Object.assign(set, { clientCreatedAt, lateDelivery: Boolean(lateDelivery), lateBySeconds: lateBySeconds || 0 });
     if (clientSms) set.clientSms = normaliseSms(clientSms);
+    if (silent) set['metadata.silent'] = true;
     const rec = await SOSHistory.findOneAndUpdate(
       { _id: sosId, status: 'pending_confirmation' },
       { $set: set },
@@ -347,12 +355,14 @@ class SOSService {
   }
 
   async getActive(userId, now = new Date()) {
-    const rec = await SOSHistory.findOne({ user: userId, status: 'active' }).sort({ createdAt: -1 });
+    const rec = await SOSHistory.findOne({ user: userId, status: 'active', 'metadata.silent': { $ne: true } }).sort({ createdAt: -1 });
     return rec ? view(rec, now) : null;
   }
 
   async getSOSHistory(userId) {
-    const rows = await SOSHistory.find({ user: userId }).sort({ triggeredAt: -1 }).limit(100).populate('notifiedContacts').lean();
+    // a silent (duress) SOS stays out of the list while it is active
+    const rows = await SOSHistory.find({ user: userId, $nor: [{ status: 'active', 'metadata.silent': true }] })
+      .sort({ triggeredAt: -1 }).limit(100).populate('notifiedContacts').lean();
     return rows.map((r) => ({ ...r, id: String(r._id) }));
   }
 

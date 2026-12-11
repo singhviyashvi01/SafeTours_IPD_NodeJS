@@ -14,6 +14,7 @@ import { MapComponent, getRiskColors } from '../../components/MapComponent';
 import { riskService } from '../../services/riskService';
 import { isDangerLevel } from '../../utils/riskLevels';
 import { startBackgroundGeofence, stopBackgroundGeofence } from '../../utils/backgroundGeofence';
+import { startGuardJourney, endGuardJourney, saveGuardRoute, getGuardRoute } from '../../utils/safetyGuard';
 import { geofenceManager, calculateDistanceMeters } from '../../utils/geofenceManager';
 import { ensureWatching, getBestPosition } from '../../utils/locationWatcher';
 import { locationBus } from '../../utils/locationBus';
@@ -50,6 +51,15 @@ const routeRiskText = (route) => {
         : `Highest level along this route: ${worst}.${unknown}`;
 };
 
+const ROUTE_NAMES = { fastest: 'Fastest', balanced: 'Balanced', safest: 'Safest' };
+
+// What one choice costs and gains, compared with the fastest.
+const routeTradeText = (option) => {
+    if (option.labels.includes('fastest')) return option.labels.length === 3 ? 'The fastest road is also the safest we found.' : 'Quickest way.';
+    const extra = option.extraSeconds >= 60 ? `${formatDuration(option.extraSeconds)} longer` : 'about the same time';
+    return `${extra}, ${option.lessRiskPercent}% less risk by our scores.`;
+};
+
 export const LiveJourneyScreen = () => {
     const navigation = useNavigation();
     const route = useRoute();
@@ -76,7 +86,9 @@ export const LiveJourneyScreen = () => {
     const [destSuggestions, setDestSuggestions] = useState([]);
     const [isSearchingDest, setIsSearchingDest] = useState(false);
     const [travelMode, setTravelMode] = useState('foot');
-    const [plannedRoute, setPlannedRoute] = useState(null);
+    const [routeResult, setRouteResult] = useState(null); // what the server returned
+    const [routeKey, setRouteKey] = useState('balanced');
+    const [savedRoute, setSavedRoute] = useState(null); // the one chosen for the journey in progress
     const [isRouteLoading, setIsRouteLoading] = useState(false);
     const destTimerRef = useRef(null);
     const destSeq = useRef(0);
@@ -122,26 +134,42 @@ export const LiveJourneyScreen = () => {
 
     useEffect(() => {
         if (!routeTarget || !routeOrigin) {
-            setPlannedRoute(null);
+            setRouteResult(null);
             return undefined;
         }
         let stale = false;
         setIsRouteLoading(true);
-        placesService.getRoute(routeOrigin, routeTarget, travelMode).then((res) => {
+        (async () => {
+            // a journey in progress keeps the route chosen at the start (also works offline)
+            const kept = activeJourney ? await getGuardRoute(activeJourney._id) : null;
+            if (stale) return;
+            setSavedRoute(kept);
+            const res = kept ? null : await placesService.getRoute(routeOrigin, routeTarget, travelMode);
             if (stale) return;
             setIsRouteLoading(false);
-            setPlannedRoute(res.success ? res.data : null);
-            if (res.success && res.data?.durationSeconds && !timerEdited.current && !activeJourney) {
-                const total = Math.ceil((res.data.durationSeconds * ETA_MARGIN) / 60);
-                setEtaHours(total >= 60 ? String(Math.floor(total / 60)) : '');
-                setEtaMinutes(String(total % 60));
-                setEtaSeconds('');
-            }
-        });
+            setRouteResult(res?.success ? res.data : null);
+        })();
         return () => {
             stale = true;
         };
-    }, [routeTarget, routeOrigin, travelMode]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [routeTarget, routeOrigin, travelMode, activeJourney?._id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    const routeOptions = routeResult?.options || [];
+    const chosenOption = routeOptions.find((o) => o.labels.includes(routeKey)) || routeOptions[0] || null;
+    const plannedRoute = useMemo(() => {
+        if (savedRoute && activeJourney) return savedRoute;
+        if (!routeResult) return null;
+        return chosenOption ? { ...routeResult, ...chosenOption } : routeResult;
+    }, [savedRoute, activeJourney?._id, routeResult, chosenOption]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    // The safety timer follows the chosen route, unless the user typed their own.
+    useEffect(() => {
+        if (activeJourney || timerEdited.current || !plannedRoute?.durationSeconds) return;
+        const total = Math.ceil((plannedRoute.durationSeconds * ETA_MARGIN) / 60);
+        setEtaHours(total >= 60 ? String(Math.floor(total / 60)) : '');
+        setEtaMinutes(String(total % 60));
+        setEtaSeconds('');
+    }, [plannedRoute?.durationSeconds, activeJourney?._id]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const mapRoute = useMemo(() => (plannedRoute?.path?.length >= 2
         ? {
@@ -176,8 +204,9 @@ export const LiveJourneyScreen = () => {
         const timer = setInterval(async () => {
             const res = await journeyService.getActive();
             if (res.success && !res.journey) {
+                stopTracking();
                 setActiveJourney(null);
-                setPlannedRoute(null);
+                setRouteResult(null);
                 setToastType('success');
                 setToastMessage('Your journey has ended.');
             }
@@ -233,10 +262,17 @@ export const LiveJourneyScreen = () => {
     // Shadow Mode is enforced by the SERVER: when the ETA passes it asks "Are you okay?" (the global
     // prompt in SafetyCheckProvider) and alerts your contacts if you do not answer. No client timers here.
     // Background tracking runs only while a journey is active (it also detects arrival).
+    // Tracking is stopped only when the server says the journey is over, never just because it has not loaded (offline).
     useEffect(() => {
-        if (activeJourney) startBackgroundGeofence();
-        else stopBackgroundGeofence();
-    }, [activeJourney?._id]); // eslint-disable-line react-hooks/exhaustive-deps
+        if (!activeJourney) return;
+        startGuardJourney(activeJourney);
+        startBackgroundGeofence();
+    }, [activeJourney?._id, activeJourney?.expectedArrivalTime]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    const stopTracking = () => {
+        endGuardJourney();
+        stopBackgroundGeofence();
+    };
 
     const loadInitialState = async () => {
         setIsLoading(true);
@@ -276,6 +312,7 @@ export const LiveJourneyScreen = () => {
             if (res.success && res.journey) {
                 setActiveJourney(res.journey);
             } else {
+                if (res.success) stopTracking();
                 setActiveJourney(null);
             }
         } catch (err) {
@@ -326,6 +363,7 @@ export const LiveJourneyScreen = () => {
         setIsSubmitting(false);
 
         if (res.success && res.journey) {
+            if (plannedRoute?.path?.length >= 2) saveGuardRoute(res.journey._id, { ...plannedRoute, mode: travelMode });
             setActiveJourney(res.journey);
             setShowStartModal(false);
             setModalError(null);
@@ -354,10 +392,11 @@ export const LiveJourneyScreen = () => {
                         const res = await journeyService.end(activeJourney._id, status);
                         setIsSubmitting(false);
                         if (res.success) {
+                            stopTracking();
                             setActiveJourney(null);
                             setDestination(null);
                             setDestQuery('');
-                            setPlannedRoute(null);
+                            setRouteResult(null);
                             setEtaMinutes('');
                             timerEdited.current = false;
                             Alert.alert('Journey Updated', res.message || 'Your journey status has been saved.');
@@ -698,11 +737,36 @@ export const LiveJourneyScreen = () => {
                                 {isRouteLoading ? (
                                     <ActivityIndicator size="small" color={colors.primary} style={{ marginBottom: spacing.sm }} />
                                 ) : plannedRoute ? (
+                                    <>
+                                    {routeOptions.length > 1 && (
+                                        <View style={{ flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.sm }}>
+                                            {routeOptions.map((o) => {
+                                                const picked = o === chosenOption;
+                                                const tint = picked ? colors.white : colors['on-surface'];
+                                                return (
+                                                    <TouchableOpacity
+                                                        key={o.key}
+                                                        onPress={() => setRouteKey(o.key)}
+                                                        accessibilityRole="button"
+                                                        accessibilityState={{ selected: picked }}
+                                                        style={{ flex: 1, padding: 8, borderRadius: 12, backgroundColor: picked ? colors.primary : colors['surface-container-high'] }}
+                                                    >
+                                                        <Text variant="labelMd" style={{ color: tint, fontWeight: 'bold' }}>{o.labels.map((l) => ROUTE_NAMES[l]).join(' · ')}</Text>
+                                                        <Text variant="labelSm" style={{ color: tint }}>{formatDuration(o.durationSeconds)} · {formatDistance(o.distanceMeters)}</Text>
+                                                    </TouchableOpacity>
+                                                );
+                                            })}
+                                        </View>
+                                    )}
+                                    {chosenOption ? (
+                                        <Text variant="labelMd" color={colors['on-surface-variant']} style={{ marginBottom: 4 }}>{routeTradeText(chosenOption)}</Text>
+                                    ) : null}
                                     <Text variant="labelMd" color={colors['on-surface-variant']} style={{ marginBottom: spacing.sm }}>
                                         {formatDistance(plannedRoute.distanceMeters)} · about {formatDuration(plannedRoute.durationSeconds)}
                                         {plannedRoute.source === 'straight-line' ? ' (straight-line estimate)' : ''}
                                         {riskText ? `\n${riskText}` : ''}
                                     </Text>
+                                    </>
                                 ) : null}
                             </>
                         )}

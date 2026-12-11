@@ -171,7 +171,8 @@ function createOutboxStore({ db, cfg, now = () => Date.now(), uuid = uuidv4, ran
     },
 
     async summary() {
-      const rows = await db.getAllAsync('SELECT id, type, status, created_at FROM outbox');
+      // a silent (duress) SOS must not appear in the counts the user can see
+      const rows = await db.getAllAsync(`SELECT id, type, status, created_at FROM outbox WHERE payload NOT LIKE '%"silent":true%'`);
       return logic.summarize(rows.map((r) => ({ id: r.id, type: r.type, status: r.status, createdAt: r.created_at })));
     },
   };

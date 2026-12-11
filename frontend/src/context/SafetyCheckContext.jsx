@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { AppState, Modal, StyleSheet, TouchableOpacity, Vibration, View } from 'react-native';
+import { AppState, Linking, Modal, StyleSheet, TouchableOpacity, Vibration, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import { Text } from '../components/Text';
@@ -9,6 +9,12 @@ import { geofenceManager } from '../utils/geofenceManager';
 import { triggerSos } from '../services/sosDispatcher';
 import { ensureWatching, stopWatching } from '../utils/locationWatcher';
 import { resumeZoneAlerts } from '../utils/zoneAlerts';
+import { SafetyPinModal } from '../components/SafetyPinModal';
+import { safetyPin } from '../services/safetyPin';
+import {
+  adoptSafetyCheck, getGuardSettings, guardDuress, guardLocation, guardSafe, guardSendNow, guardTick, subscribeGuard, promptReason,
+} from '../utils/safetyGuard';
+import { locationBus } from '../utils/locationBus';
 import { registerForPush, addNotificationListeners } from '../services/pushNotifications';
 
 /**
@@ -20,6 +26,8 @@ import { registerForPush, addNotificationListeners } from '../services/pushNotif
  *    app is open (the fallback that works in Expo Go and without a push token)
  *  - registers the Expo push token after login
  *  - runs the foreground location watch that feeds the backend geofence check
+ *  - shows the escalation ladder's prompts (utils/safetyGuard) and, when PINs are set, asks for one on "I'm safe".
+ *    The duress PIN closes the prompt exactly like the safety PIN and sends a silent SOS.
  */
 const SafetyCheckContext = createContext({ pendingCheck: null, refresh: async () => {} });
 export const useSafetyCheck = () => useContext(SafetyCheckContext);
@@ -37,6 +45,12 @@ export const SafetyCheckProvider = ({ children }) => {
   const answeredRef = useRef(false);
   const checkRef = useRef(null);
   const playerRef = useRef(null);
+  const dismissedRef = useRef(new Set()); // checks already answered here: never shown again
+  const [ladder, setLadder] = useState(null); // the guard's running stop prompt
+  const sentRef = useRef(0);
+  const [askPin, setAskPin] = useState(null); // the action waiting for a PIN
+  const [dialNumber, setDialNumber] = useState('112');
+  const [now, setNow] = useState(Date.now());
 
   const applyPending = useCallback((rec) => {
     if (!rec) {
@@ -45,6 +59,8 @@ export const SafetyCheckProvider = ({ children }) => {
       setCheck(null);
       return;
     }
+    if (dismissedRef.current.has(rec.id || rec._id)) return;
+    adoptSafetyCheck({ ...rec, id: rec.id || rec._id }); // the phone texts the contacts if this is not answered
     answeredRef.current = false;
     setEscalated(false);
     setError(null);
@@ -126,6 +142,31 @@ export const SafetyCheckProvider = ({ children }) => {
     };
   }, [isAuthenticated, applyPending]);
 
+  // The ladder: show its prompts, and advance it every second while the app is open.
+  useEffect(() => {
+    if (!isAuthenticated) return undefined;
+    const off = subscribeGuard((s) => {
+      const running = s.active && s.active.kind !== 'check' ? s.active : null;
+      if (s.sentAt && s.sentAt !== sentRef.current) {
+        if (Date.now() - s.sentAt < 60000) setEscalated(true); // nobody answered
+        sentRef.current = s.sentAt;
+      }
+      setLadder(running);
+    });
+    const offBus = locationBus.subscribe((l) => guardLocation({ coords: l, timestamp: l.timestamp }));
+    const t = setInterval(() => {
+      if (AppState.currentState !== 'active') return;
+      setNow(Date.now());
+      guardTick();
+    }, 1000);
+    getGuardSettings().then((s) => setDialNumber(s.emergencyNumber || '112'));
+    return () => {
+      off();
+      offBus();
+      clearInterval(t);
+    };
+  }, [isAuthenticated]);
+
   // Countdown (from the deadline computed when the check was first seen).
   useEffect(() => {
     if (!check) return undefined;
@@ -135,9 +176,10 @@ export const SafetyCheckProvider = ({ children }) => {
     return () => clearInterval(t);
   }, [check]);
 
-  // Vibration + alarm sound while the prompt is visible.
+  // Vibration + alarm sound while a prompt is visible.
+  const ringing = check ? check.id : ladder ? `ladder-${ladder.startedAt}` : null;
   useEffect(() => {
-    if (!check) return undefined;
+    if (!ringing) return undefined;
     Vibration.vibrate([0, 700, 400, 700, 400], true);
     let player;
     (async () => {
@@ -161,7 +203,7 @@ export const SafetyCheckProvider = ({ children }) => {
       }
       playerRef.current = null;
     };
-  }, [check?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ringing]);
 
   const answer = async (fn) => {
     if (!check || busy) return;
@@ -182,28 +224,47 @@ export const SafetyCheckProvider = ({ children }) => {
     }
   };
 
-  const imSafe = (extendMinutes) => answer(() => sosService.cancel(check.id, { reason: 'User confirmed they are safe', extendMinutes }));
-  // "Send SOS now": if the server cannot be reached the phone makes the SOS itself (outbox first, then the contacts
-  // are texted from the phone). The server's own deadline still escalates the check if the phone never gets through.
-  const sendNow = async () => {
-    if (!check || busy) return;
-    setBusy(true);
-    setError(null);
-    answeredRef.current = true;
-    const res = await sosService.confirm(check.id);
-    if (!res.success && res.error?.status === 0) {
-      triggerSos({ source: 'safety_check', reason: 'The user confirmed they need help (no connection to the server).' }).catch(() => {});
-      setBusy(false);
-      setCheck(null);
-      return;
-    }
-    setBusy(false);
-    if (res.success) setCheck(null);
-    else {
-      answeredRef.current = false;
-      setError(res.error?.message || 'Could not send your answer. Tap again to retry.');
-    }
+  // With PINs set, every "I am safe" goes through the PIN.
+  const withPin = async (onSafe, onDuress) => {
+    if (await safetyPin.isSet()) setAskPin({ onSafe, onDuress });
+    else onSafe();
   };
+  const pinResult = (kind) => {
+    const pending = askPin;
+    setAskPin(null);
+    if (pending) (kind === 'duress' ? pending.onDuress : pending.onSafe)();
+  };
+
+  const imSafe = (extendMinutes) => {
+    const id = check.id;
+    withPin(
+      () => {
+        guardSafe({ checkId: id });
+        answer(() => sosService.cancel(id, { reason: 'User confirmed they are safe', extendMinutes }));
+      },
+      () => {
+        answeredRef.current = true;
+        dismissedRef.current.add(id);
+        setCheck(null);
+        guardDuress({ checkId: id });
+      }
+    );
+  };
+  const ladderSafe = (snoozeMinutes) => withPin(() => guardSafe({ snoozeMinutes }), () => guardDuress({ snoozeMinutes }));
+  // "Send SOS now": the phone makes the SOS (outbox first, contacts texted from the phone, then the server, which
+  // turns this pending check into the SOS). Without Twilio the server alone would text nobody.
+  const sendNow = () => {
+    if (!check) return;
+    answeredRef.current = true;
+    dismissedRef.current.add(check.id);
+    guardSafe({ checkId: check.id });
+    triggerSos({ source: 'safety_check', reason: 'The user confirmed they need help.' }).catch(() => {});
+    setCheck(null);
+  };
+
+  const stage = ladder ? ladder.steps[Math.max(0, ladder.done - 1)] : null;
+  const sendAt = ladder ? ladder.steps[ladder.steps.length - 1].at : 0;
+  const urgent = ladder && (ladder.level === 'ORANGE' || ladder.level === 'RED');
 
   const isEta = check?.triggerSource === 'SHADOW_MODE';
 
@@ -248,15 +309,52 @@ export const SafetyCheckProvider = ({ children }) => {
         </View>
       </Modal>
 
+      <Modal visible={Boolean(ladder) && !check} animationType="fade" statusBarTranslucent onRequestClose={() => {}}>
+        <View style={styles.screen}>
+          <Ionicons name={stage?.kind === 'alarm' ? 'alarm' : 'warning'} size={56} color="#fff" />
+          <Text style={styles.title}>{stage?.kind === 'alarm' ? 'ANSWER NOW' : 'Are you OK?'}</Text>
+          <Text style={styles.body}>
+            {promptReason(ladder)}
+            {'\n'}Your emergency contacts will be texted when the timer ends.
+          </Text>
+          <View style={styles.timer}>
+            <Text style={styles.timerText}>{Math.max(0, Math.ceil((sendAt - now) / 1000))}</Text>
+          </View>
+          <TouchableOpacity style={[styles.btn, styles.safe]} onPress={() => ladderSafe(0)} accessibilityRole="button">
+            <Text style={styles.btnText}>I'M SAFE</Text>
+          </TouchableOpacity>
+          <View style={styles.extendRow}>
+            {EXTEND_OPTIONS.map((m) => (
+              <TouchableOpacity key={m} style={styles.extendChip} onPress={() => ladderSafe(m)}>
+                <Text style={styles.extendText}>{ladder?.kind === 'anomaly' ? 'Quiet' : 'Staying'} {m} min</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          <TouchableOpacity style={[styles.btn, styles.sos]} onPress={() => guardSendNow()} accessibilityRole="button">
+            <Text style={styles.btnText}>SEND SOS NOW</Text>
+          </TouchableOpacity>
+          {urgent ? (
+            <TouchableOpacity onPress={() => Linking.openURL(`tel:${dialNumber}`)} accessibilityRole="button">
+              <Text style={styles.extendText}>Open the dialer ({dialNumber})</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+      </Modal>
+
+      <SafetyPinModal visible={Boolean(askPin) && Boolean(check || ladder)} onResult={pinResult} onCancel={() => setAskPin(null)} />
+
       <Modal visible={escalated && !check} transparent animationType="fade" onRequestClose={() => setEscalated(false)}>
         <View style={styles.overlay}>
           <View style={styles.card}>
             <Ionicons name="alert-circle" size={40} color="#ba1a1a" />
-            <Text style={styles.cardTitle}>SOS sent</Text>
+            <Text style={styles.cardTitle}>SOS started</Text>
             <Text style={styles.cardBody}>
-              There was no answer in time, so your emergency contacts were alerted with your location. You can
-              cancel it from the SOS screen if this was a mistake.
+              There was no answer in time. SafeTours is alerting your emergency contacts: the SOS screen shows who
+              received it, and you can cancel it there if this was a mistake.
             </Text>
+            <TouchableOpacity onPress={() => Linking.openURL(`tel:${dialNumber}`)} accessibilityRole="button">
+              <Text style={styles.cardBody}>Open the dialer ({dialNumber})</Text>
+            </TouchableOpacity>
             <TouchableOpacity style={[styles.btn, styles.safe, { alignSelf: 'stretch' }]} onPress={() => setEscalated(false)}>
               <Text style={styles.btnText}>OK</Text>
             </TouchableOpacity>

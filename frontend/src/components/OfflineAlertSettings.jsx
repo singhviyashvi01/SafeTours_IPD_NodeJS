@@ -184,7 +184,7 @@ export const OutboxSettings = () => {
 
   const load = useCallback(async () => {
     try {
-      setProblems(await outboxStore.list({ statuses: ['dead', 'failed'], limit: 30 }));
+      setProblems((await outboxStore.list({ statuses: ['dead', 'failed'], limit: 30 })).filter((r) => !r.payload?.silent));
     } catch (e) {
       setProblems([]);
     }

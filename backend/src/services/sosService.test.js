@@ -13,10 +13,12 @@ const setPath = (o, p, v) => {
 const cmp = (a, b) => (a instanceof Date || b instanceof Date ? new Date(a).getTime() - new Date(b).getTime() : a - b);
 function matches(doc, filter) {
   return Object.entries(filter).every(([k, cond]) => {
+    if (k === '$nor') return !cond.some((f) => matches(doc, f));
     const v = getPath(doc, k);
     if (cond && typeof cond === 'object' && !(cond instanceof Date) && !Array.isArray(cond)) {
       return Object.entries(cond).every(([op, x]) => {
         if (op === '$in') return x.map(String).includes(String(v));
+        if (op === '$ne') return v !== x;
         if (op === '$lte') return v != null && cmp(v, x) <= 0;
         throw new Error(`unsupported operator ${op}`);
       });
@@ -33,6 +35,7 @@ function fakeModel() {
       sort: () => c,
       limit: (n) => { rows = rows.slice(0, n); return c; },
       select: () => c,
+      populate: () => c,
       lean: async () => rows,
       exec: async () => rows,
       then: (res, rej) => Promise.resolve(rows).then(res, rej),
@@ -330,4 +333,49 @@ test('a composer that was only OPENED proves nothing: the server still texts eve
   await createWithSms({ outcome: 'composer_opened', sentTo: [], total: 1 });
   assert.equal(calls.sms.length, 1);
   assert.equal(calls.sms[0].contacts.length, 1);
+});
+
+// ── Phase 6: the phone's escalation ladder ────────────────────────────────────────────────────────
+test('an unanswered ladder prompt is recorded as an automatic SOS', async () => {
+  reset();
+  await addContact();
+  const out = await sosService.createManual(USER, { location: coords, trigger: 'NO_RESPONSE' }, NOW);
+  assert.equal(out.record.type, 'automatic');
+  assert.equal(out.record.triggerSource, 'NO_RESPONSE');
+  assert.equal(out.record.escalatedBy, 'timeout');
+});
+
+test('a duress SOS alerts the contacts but shows nothing to the user', async () => {
+  reset();
+  await addContact();
+  await sosService.createManual(USER, { location: coords, trigger: 'DURESS', silent: true }, NOW);
+  await settle();
+  assert.equal(calls.sms.length, 1);
+  assert.equal(calls.notify.length, 0);
+  assert.equal(await sosService.getActive(USER, NOW), null);
+  assert.deepEqual(await sosService.getSOSHistory(USER), []);
+});
+
+test('duress while a safety check is pending escalates that check silently', async () => {
+  reset();
+  await addContact();
+  await geoCheck();
+  calls.notify.length = 0;
+  await sosService.createManual(USER, { location: coords, trigger: 'DURESS', silent: true }, at(5));
+  await settle();
+  assert.equal(SOS.docs.length, 1);
+  assert.equal(SOS.docs[0].metadata.silent, true);
+  assert.equal(calls.notify.length, 0);
+  assert.equal(await sosService.getPending(USER, at(6)), null);
+});
+
+test('a real SOS after a duress SOS is not swallowed by it', async () => {
+  reset();
+  await addContact();
+  await sosService.createManual(USER, { location: coords, trigger: 'DURESS', silent: true }, NOW);
+  const real = await sosService.createManual(USER, { location: coords }, at(30));
+  await settle();
+  assert.equal(real.duplicate, false);
+  assert.equal(SOS.docs.length, 2);
+  assert.equal(calls.sms.length, 2);
 });

@@ -7,8 +7,8 @@ const keyOf = (req) => req.get('Idempotency-Key') || req.body.idempotencyKey || 
 
 // POST /api/sos
 const createSOS = asyncHandler(async (req, res) => {
-  const { location, journeyId, reason, clientCreatedAt, sms } = req.body;
-  const out = await sosService.createManual(req.user._id, { location, journeyId, reason, idempotencyKey: keyOf(req), clientCreatedAt, clientSms: sms });
+  const { location, journeyId, reason, clientCreatedAt, sms, trigger, silent } = req.body;
+  const out = await sosService.createManual(req.user._id, { location, journeyId, reason, idempotencyKey: keyOf(req), clientCreatedAt, clientSms: sms, trigger, silent });
   const status = out.duplicate || out.escalatedPending ? 200 : 201;
   const message = out.escalatedPending
     ? 'Pending safety check escalated to an SOS.'
