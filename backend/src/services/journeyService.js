@@ -171,6 +171,7 @@ class JourneyService {
 
     let created = 0;
     for (const j of due) {
+      let claimedJourney = null;
       try {
         // Claim this ETA first so concurrent pollers / instances cannot prompt twice.
         const claimed = await Journey.findOneAndUpdate(
@@ -179,6 +180,7 @@ class JourneyService {
           { returnDocument: 'after' }
         );
         if (!claimed) continue;
+        claimedJourney = j;
 
         const last = j.lastKnownLocation?.coordinates || (await this.latestLocation(j.userId)) || j.startLocation.coordinates;
         const approximate = !j.lastKnownLocation?.coordinates;
@@ -194,11 +196,23 @@ class JourneyService {
           now
         );
         if (check) created += 1;
+        // Another question is on screen right now: this one has not been asked yet, so ask on a later tick.
+        else if (await sosService.getPending(j.userId)) await this.releaseEtaClaim(j);
+        else logger.info(`[JourneyService.processEtaDue] journey ${j._id}: an SOS is already active for it, not asking.`);
       } catch (error) {
         logger.error(`[JourneyService.processEtaDue] journey ${j._id}`, error);
+        if (claimedJourney) await this.releaseEtaClaim(claimedJourney).catch(() => {});
       }
     }
     return { due: due.length, created };
+  }
+
+  /** Gives back a claimed ETA whose question could not be asked, so it is not silently lost. */
+  async releaseEtaClaim(journey) {
+    await Journey.updateOne(
+      { _id: journey._id, etaPromptedFor: journey.expectedArrivalTime },
+      { $set: { etaPromptedFor: journey.etaPromptedFor || null } }
+    );
   }
 
   async latestLocation(userId) {

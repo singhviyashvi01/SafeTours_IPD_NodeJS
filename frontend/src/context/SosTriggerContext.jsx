@@ -9,6 +9,7 @@ import { triggerSos } from '../services/sosDispatcher';
 import { navigationRef } from '../navigation/navigationRef';
 import { createPressDetector } from '../offline/pressDetector';
 import { hardware as hwCfg, sos as sosCfg } from '../offline/offlineConfig';
+import { ensureChannels } from '../services/pushNotifications';
 
 /**
  * SosTriggerContext: the shared "start an SOS with a 3-second cancel window" used by every manual trigger: the
@@ -128,13 +129,13 @@ export const SosTriggerProvider = ({ children }) => {
     (async () => {
       try {
         if (shortcutEnabled) {
-          await Notifications.setNotificationChannelAsync('sos-shortcut', {
+          await ensureChannels([['sos-shortcut', {
             name: 'SOS shortcut',
             importance: Notifications.AndroidImportance.LOW,
             lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
             sound: null,
             vibrationPattern: null,
-          });
+          }]]);
           await Notifications.scheduleNotificationAsync({
             identifier: SHORTCUT_ID,
             content: {

@@ -213,6 +213,8 @@ class SOSService {
   /**
    * Creates an "Are you safe?" check that auto-escalates at confirmBy.
    * @param {Object} p { trigger:'GEOFENCE'|'SHADOW_MODE', coords, journeyId?, h3Index?, riskLevel?, zoneId?, reason, idempotencyKey }
+   * One prompt at a time. A geofence check is also held back by any open SOS. An arrival-time check is held back
+   * only by an SOS already raised for THAT journey: an older, never-closed SOS must not silence later journeys.
    * @returns {Promise<Object|null>} the record, or null when one is already open / the key was used
    */
   async createSafetyCheck(userId, p, now = new Date()) {
@@ -220,7 +222,11 @@ class SOSService {
       const same = await SOSHistory.findOne({ user: userId, idempotencyKey: p.idempotencyKey });
       if (same) return view(same, now);
     }
-    if (await findOpen(userId)) return null;
+    const blocked = p.trigger === 'SHADOW_MODE'
+      ? (await SOSHistory.findOne({ user: userId, status: 'pending_confirmation' }))
+        || (p.journeyId && (await SOSHistory.findOne({ user: userId, status: 'active', journey: p.journeyId })))
+      : await findOpen(userId);
+    if (blocked) return null;
 
     const confirmBy = confirmDeadline(now, cfg.sos.confirmSeconds);
     let rec;

@@ -379,3 +379,15 @@ test('a real SOS after a duress SOS is not swallowed by it', async () => {
   assert.equal(SOS.docs.length, 2);
   assert.equal(calls.sms.length, 2);
 });
+
+test('an older SOS that was never closed does not silence the arrival-time question of a later journey', async () => {
+  reset();
+  await addContact();
+  await sosService.createManual(USER, { location: coords }, NOW);
+  SOS.docs[0].journey = 'old-journey';
+  const eta = (journeyId) => sosService.createSafetyCheck(USER, { trigger: 'SHADOW_MODE', coords, journeyId, reason: 'eta' }, NOW);
+  assert.equal(await eta('old-journey'), null); // contacts already know about this journey
+  assert.equal((await eta('new-journey')).status, 'pending_confirmation');
+  assert.equal(await eta('third-journey'), null); // still one question at a time
+  assert.equal(await geoCheck(), null); // geofence prompts behave as before
+});

@@ -211,7 +211,7 @@ export const HomeScreen = () => {
                             <Ionicons name="partly-sunny" size={24} color={colors.primary} />
                             <Text variant="headlineMd" style={styles.halfCardValue}>{data?.weather?.temperature ?? '—'}{data?.weather?.temperature != null ? '°C' : ''}</Text>
                         </View>
-                        <Text variant="labelMd" color={colors['on-surface-variant']}>{data?.weather?.weatherDescription || 'Weather unavailable'}</Text>
+                        <Text variant="labelMd" color={colors['on-surface-variant']}>{data?.weather?.weatherDescription || 'Weather unavailable'}{data?.weather?.stale ? ' (older reading)' : ''}</Text>
                     </InfoCard>
                     <InfoCard style={styles.halfCard}>
                         <View style={styles.halfCardHeader}>

@@ -61,4 +61,7 @@ module.exports = {
   cache: { freshMs: 10 * 60 * 1000, maxStaleMs: 3 * 3600 * 1000 },
   requestTimeoutMs: 10000,
   refreshMs: 30 * 60 * 1000,
+  // Transient failures (timeout, network, 429, 5xx). The scheduled refresh retries each request; a refresh that still
+  // fails completely is run again after 1, 2, 4, 8, 16 minutes instead of waiting the full half hour.
+  retry: { attempts: 3, delayMs: 500, runBaseMs: 60 * 1000 },
 };

@@ -49,7 +49,21 @@ function staleOrThrow(cached, error) {
   throw error;
 }
 
-const getCurrentWeather = async (lat, lon) => {
+const isTransient = (error) => !error.response || error.response.status === 429 || error.response.status >= 500;
+
+/** Exponential backoff with jitter, so the sample points do not retry in the same instant. */
+async function withRetry(call, attempts) {
+  for (let i = 1; ; i += 1) {
+    try {
+      return await call();
+    } catch (error) {
+      if (i >= attempts || !isTransient(error)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, wcfg.retry.delayMs * 2 ** (i - 1) * (0.5 + Math.random())));
+    }
+  }
+}
+
+const getCurrentWeather = async (lat, lon, { attempts = 1 } = {}) => {
   const latitude = Number(lat);
   const longitude = Number(lon);
 
@@ -68,20 +82,20 @@ const getCurrentWeather = async (lat, lon) => {
   if (!apiKey) return staleOrThrow(cached, httpError('OpenWeather API key is not configured.', 503));
 
   try {
-    const response = await axios.get('https://api.openweathermap.org/data/2.5/weather', {
+    const response = await withRetry(() => axios.get('https://api.openweathermap.org/data/2.5/weather', {
       params: { lat: latitude, lon: longitude, appid: apiKey, units: 'metric' },
       timeout: wcfg.requestTimeoutMs,
-    });
+    }), attempts);
     const data = shape(response?.data || {});
     cache.set(key, { at: Date.now(), data });
     return data;
   } catch (error) {
     let mapped;
     if (error.response?.status === 401) mapped = httpError('OpenWeather API key is invalid or unauthorized.', 503);
-    else if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') mapped = httpError('OpenWeather request timed out.', 504);
+    else if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') mapped = httpError(`OpenWeather request timed out (${error.code}).`, 504);
     else if (error.response?.status >= 500) mapped = httpError('OpenWeather server failed to respond.', 502);
     else if (error.response?.status === 400) mapped = httpError('OpenWeather could not process the supplied coordinates.', 400);
-    else mapped = httpError(error.message || 'Unable to fetch weather data.', error.response?.status || 502);
+    else mapped = httpError([error.code, error.message].filter(Boolean).join(': ') || 'Unable to fetch weather data.', error.response?.status || 502);
     return staleOrThrow(cached, mapped);
   }
 };

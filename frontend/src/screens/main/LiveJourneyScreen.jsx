@@ -24,6 +24,7 @@ import { useOfflineData } from '../../context/OfflineDataContext';
 
 import { triggerSos } from '../../services/sosDispatcher';
 import { Toast } from '../../components/Toast';
+import * as progress from '../../offline/progressCore';
 
 const { width, height } = Dimensions.get('window');
 
@@ -183,10 +184,20 @@ export const LiveJourneyScreen = () => {
     const lastSynced = useRef(null);
     const journeyActiveRef = useRef(false);
     journeyActiveRef.current = Boolean(activeJourney);
+    // Where the user is as far as progress is concerned: GPS jumps while standing still do not move it.
+    const trackRef = useRef(progress.initialTrack());
+    const [track, setTrack] = useState(() => progress.initialTrack());
     useEffect(() => {
         ensureWatching();
+        const follow = (fix) => {
+            trackRef.current = progress.observe(trackRef.current, fix);
+            setTrack(trackRef.current);
+        };
+        const latest = locationBus.getLast();
+        if (latest && Date.now() - latest.timestamp < 120000) follow(latest);
         return locationBus.subscribe((fix) => {
             setUserLocation({ latitude: fix.latitude, longitude: fix.longitude });
+            follow(fix);
             if (!journeyActiveRef.current) return;
             const moved = lastSynced.current
                 ? calculateDistanceMeters(lastSynced.current.latitude, lastSynced.current.longitude, fix.latitude, fix.longitude)
@@ -198,12 +209,14 @@ export const LiveJourneyScreen = () => {
         });
     }, []);
 
-    // The server can end a journey on its own (arrival detected): keep this screen in step with it.
+    // The server can end a journey (arrival detected) or move its ETA ("I'm okay, +15 min"): keep this screen in step.
     useEffect(() => {
         if (!activeJourney?._id) return undefined;
         const timer = setInterval(async () => {
             const res = await journeyService.getActive();
-            if (res.success && !res.journey) {
+            if (res.success && res.journey) {
+                setActiveJourney((prev) => (prev && prev.expectedArrivalTime !== res.journey.expectedArrivalTime ? res.journey : prev));
+            } else if (res.success) {
                 stopTracking();
                 setActiveJourney(null);
                 setRouteResult(null);
@@ -327,8 +340,9 @@ export const LiveJourneyScreen = () => {
         setIsSubmitting(true);
         setErrorMessage(null);
 
-        const currentLat = userLocation?.latitude;
-        const currentLng = userLocation?.longitude;
+        // the filtered position when there is one, so the journey does not start from a stray reading
+        const currentLat = trackRef.current.anchor?.latitude ?? userLocation?.latitude;
+        const currentLng = trackRef.current.anchor?.longitude ?? userLocation?.longitude;
 
         const durationSeconds = (Number(etaHours || 0) * 3600)
             + (Number(etaMinutes || 0) * 60)
@@ -460,16 +474,11 @@ export const LiveJourneyScreen = () => {
     const journeyTitle = activeJourney?.metadata?.destinationName
         || (activeJourney ? `${activeJourney.destination?.coordinates?.[1] ?? '—'}, ${activeJourney.destination?.coordinates?.[0] ?? '—'}` : null);
 
-    // How much of the straight-line distance from the start is done. Real position only: no position, no number.
-    const journeyProgress = useMemo(() => {
-        const start = activeJourney?.startLocation?.coordinates;
-        const end = activeJourney?.destination?.coordinates;
-        if (!Array.isArray(start) || !Array.isArray(end) || !userLocation) return null;
-        const total = calculateDistanceMeters(start[1], start[0], end[1], end[0]);
-        if (!(total > 0)) return null;
-        const left = calculateDistanceMeters(userLocation.latitude, userLocation.longitude, end[1], end[0]);
-        return { percent: Math.round(Math.min(1, Math.max(0, 1 - left / total)) * 100), left };
-    }, [activeJourney?._id, userLocation?.latitude, userLocation?.longitude]); // eslint-disable-line react-hooks/exhaustive-deps
+    // How much of the straight-line distance from the start is done (offline/progressCore). No trusted position, no number.
+    const journeyProgress = useMemo(
+        () => progress.progressOf(track, activeJourney?.startLocation?.coordinates, activeJourney?.destination?.coordinates),
+        [activeJourney?._id, track.anchor?.latitude, track.anchor?.longitude], // eslint-disable-line react-hooks/exhaustive-deps
+    );
 
     const mapDestination = routeTarget ? { ...routeTarget, name: journeyTitle || destination?.name } : null;
     const riskText = routeRiskText(plannedRoute);

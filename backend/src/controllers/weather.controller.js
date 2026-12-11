@@ -1,4 +1,5 @@
 const weatherService = require('../services/weather/weather.service');
+const { lastStoredWeather } = require('../services/weather/storedWeather');
 
 /**
  * Purpose of this file:
@@ -39,6 +40,11 @@ const getWeather = async (req, res) => {
       data: weatherData,
     });
   } catch (error) {
+    // OpenWeather is unreachable: show the nearest reading of the last good refresh, marked as old.
+    const stored = error.statusCode >= 500 ? await lastStoredWeather(Number(lat), Number(lon)).catch(() => null) : null;
+    if (stored) {
+      return res.status(200).json({ success: true, message: 'Showing the last stored weather reading.', data: stored });
+    }
     const statusCode = error.statusCode || 500;
     return res.status(statusCode).json({
       success: false,

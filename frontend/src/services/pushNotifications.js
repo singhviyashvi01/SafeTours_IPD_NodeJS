@@ -3,6 +3,7 @@ import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { notificationService } from './notifications';
+import { createChannels } from '../offline/channelSetup';
 
 /**
  * Expo push notifications (expo-notifications SDK 54). The backend sends through Expo's push service using the
@@ -28,49 +29,58 @@ Notifications.setNotificationHandler({
   }),
 });
 
-export async function setupNotificationChannels() {
+const createChannel = (id, options) => Notifications.setNotificationChannelAsync(id, options);
+
+/** Creates Android channels. Never rejects: see offline/channelSetup.js. */
+export async function ensureChannels(channels) {
   if (Platform.OS !== 'android') return;
-  await Notifications.setNotificationChannelAsync('default', {
-    name: 'General',
-    importance: Notifications.AndroidImportance.DEFAULT,
-  });
-  // The channel the backend uses unless it names another (backend notificationService.notify).
-  await Notifications.setNotificationChannelAsync('safety', {
-    name: 'Safety updates',
-    importance: Notifications.AndroidImportance.HIGH,
-    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
-  });
-  await Notifications.setNotificationChannelAsync('safety-check', {
-    name: 'Safety checks ("Are you safe?")',
-    importance: Notifications.AndroidImportance.MAX,
-    vibrationPattern: [0, 500, 300, 500, 300, 500],
-    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
-    bypassDnd: false,
-  });
-  await Notifications.setNotificationChannelAsync('geofence', {
-    name: 'High-risk area alerts (offline)',
-    importance: Notifications.AndroidImportance.HIGH,
-    vibrationPattern: [0, 300, 200, 300],
-    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
-  });
-  // Zone notifications (utils/zoneAlerts): Orange and Red make noise, Green and Yellow stay quiet.
-  await Notifications.setNotificationChannelAsync('zone-high', {
-    name: 'Zone alerts: Orange and Red',
-    importance: Notifications.AndroidImportance.HIGH,
-    vibrationPattern: [0, 300, 200, 300],
-    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
-  });
-  await Notifications.setNotificationChannelAsync('zone-info', {
-    name: 'Zone alerts: Green and Yellow',
-    importance: Notifications.AndroidImportance.LOW,
-    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
-  });
-  await Notifications.setNotificationChannelAsync('sos', {
-    name: 'SOS alerts',
-    importance: Notifications.AndroidImportance.MAX,
-    vibrationPattern: [0, 400, 200, 400],
-    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
-  });
+  await createChannels(createChannel, channels, (message) => console.log('[notifications]', message));
+}
+
+export async function setupNotificationChannels() {
+  await ensureChannels([
+    ['default', {
+      name: 'General',
+      importance: Notifications.AndroidImportance.DEFAULT,
+    }],
+    // The channel the backend uses unless it names another (backend notificationService.notify).
+    ['safety', {
+      name: 'Safety updates',
+      importance: Notifications.AndroidImportance.HIGH,
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+    }],
+    ['safety-check', {
+      name: 'Safety checks ("Are you safe?")',
+      importance: Notifications.AndroidImportance.MAX,
+      vibrationPattern: [0, 500, 300, 500, 300, 500],
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+      bypassDnd: false,
+    }],
+    ['geofence', {
+      name: 'High-risk area alerts (offline)',
+      importance: Notifications.AndroidImportance.HIGH,
+      vibrationPattern: [0, 300, 200, 300],
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+    }],
+    // Zone notifications (utils/zoneAlerts): Orange and Red make noise, Green and Yellow stay quiet.
+    ['zone-high', {
+      name: 'Zone alerts: Orange and Red',
+      importance: Notifications.AndroidImportance.HIGH,
+      vibrationPattern: [0, 300, 200, 300],
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+    }],
+    ['zone-info', {
+      name: 'Zone alerts: Green and Yellow',
+      importance: Notifications.AndroidImportance.LOW,
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+    }],
+    ['sos', {
+      name: 'SOS alerts',
+      importance: Notifications.AndroidImportance.MAX,
+      vibrationPattern: [0, 400, 200, 400],
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+    }],
+  ]);
 }
 
 /**

@@ -137,6 +137,30 @@ async function schedule(active) {
   }
 }
 
+const ETA_NOTE = 'journey-eta';
+
+const cancelEtaReminder = () => Notifications.cancelScheduledNotificationAsync(ETA_NOTE).catch(() => {});
+
+/**
+ * Handed to Android when the journey starts or its ETA changes, so the phone speaks up at the arrival time even when
+ * the app is in the background and there is no push (Expo Go). The question and its countdown stay on the server.
+ */
+async function scheduleEtaReminder(eta) {
+  await cancelEtaReminder();
+  if (!eta || eta <= Date.now()) return;
+  try {
+    await setupNotificationChannels();
+    if ((await Notifications.getPermissionsAsync()).status !== 'granted') return;
+    await Notifications.scheduleNotificationAsync({
+      identifier: ETA_NOTE,
+      content: { title: 'Journey time is up', body: 'Open SafeTours and confirm you are okay.', data: { type: 'SAFETY_CHECK' }, sound: true },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(eta), channelId: 'safety-check' },
+    });
+  } catch (e) {
+    console.warn('[safetyGuard] could not schedule the arrival reminder:', e.message);
+  }
+}
+
 // ── actions ─────────────────────────────────────────────────────────────────
 
 async function sendUnanswered(action) {
@@ -259,6 +283,7 @@ export const startGuardJourney = (journey) => run(async () => {
     eta: journey.expectedArrivalTime ? new Date(journey.expectedArrivalTime).getTime() : null,
     ...(route ? { mode: route.mode, stations: route.stations } : {}),
   });
+  await scheduleEtaReminder(state.journey?.eta);
 });
 
 /** The route the user chose when starting the journey: shown on the map, and what "left the route" is measured from. */
@@ -278,6 +303,7 @@ export const saveGuardRoute = (journeyId, route) => run(async () => {
 });
 
 export const endGuardJourney = () => run(async () => {
+  await cancelEtaReminder();
   if (!state.journey) return;
   if (state.active && state.active.kind !== 'check') await cancelScheduled();
   state = { ...core.endJourney(state), trip: null };
@@ -311,6 +337,7 @@ export const guardDuress = (options) => run(async () => {
 });
 
 export const stopGuard = () => run(async () => {
+  await cancelEtaReminder();
   await cancelScheduled();
   state = core.initialState();
   savedRoute = null;

@@ -59,7 +59,7 @@ async function processWeatherUpdate() {
 
     const observed = await mapLimit(wcfg.samplePoints, 4, async (pt) => {
       try {
-        const obs = await weatherService.getCurrentWeather(pt.lat, pt.lng);
+        const obs = await weatherService.getCurrentWeather(pt.lat, pt.lng, { attempts: wcfg.retry.attempts });
         const scored = scoreObservation(obs);
         return { ...pt, ok: !obs.stale && scored.score !== null, stale: Boolean(obs.stale), obs, scored };
       } catch (err) {
@@ -119,15 +119,39 @@ async function processWeatherUpdate() {
       })),
     });
     logger.info(`[weatherScheduler] ${usable.length}/${wcfg.samplePoints.length} samples, ${modified} cells written, ${outOfRange} out of range.`);
+    return true;
   } catch (error) {
     await feedStatus.markFailure('weather', error);
+    return false;
   }
+}
+
+/** Delay before running a failed refresh again, or null when the ordinary schedule comes first anyway. */
+function retryDelayMs(failures, intervalMs, baseMs = wcfg.retry.runBaseMs) {
+  const delay = baseMs * 2 ** (failures - 1);
+  return delay < intervalMs ? delay : null;
 }
 
 function startWeatherScheduler(intervalMs = Number(process.env.WEATHER_REFRESH_MS) || wcfg.refreshMs) {
   logger.info(`[weatherScheduler] Starting (interval ${intervalMs / 1000}s, ${wcfg.samplePoints.length} sample points)...`);
-  processWeatherUpdate();
-  return setInterval(processWeatherUpdate, intervalMs);
+  let failures = 0;
+  let retry = null;
+  let running = false;
+  const run = async () => {
+    if (running) return;
+    running = true;
+    clearTimeout(retry);
+    const ok = await processWeatherUpdate().catch(() => false);
+    running = false;
+    failures = ok ? 0 : failures + 1;
+    const delay = ok ? null : retryDelayMs(failures, intervalMs);
+    if (delay) {
+      logger.info(`[weatherScheduler] trying again in ${delay / 1000}s.`);
+      retry = setTimeout(run, delay);
+    }
+  };
+  run();
+  return setInterval(run, intervalMs);
 }
 
-module.exports = { processWeatherUpdate, startWeatherScheduler };
+module.exports = { processWeatherUpdate, startWeatherScheduler, retryDelayMs };
