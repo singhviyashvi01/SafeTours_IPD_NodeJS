@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Image, Platform } from 'react-native';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
@@ -8,6 +8,7 @@ import { IconText } from '../../components/IconText';
 import { Chip } from '../../components/Chip';
 import { colors, spacing, typography, shapes } from '../../theme/theme';
 import { dashboardService } from '../../services/dashboard';
+import { currentRisk, useCurrentRisk } from '../../services/currentRisk';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { useAuth } from '../../context/AuthContext';
@@ -44,40 +45,45 @@ export const HomeScreen = () => {
     const { toggleDrawer } = useSidebar();
     const conn = useConnectivity();
     const { summary: outboxSummary } = useOutbox();
-    const locationRef = useRef(null);
     const firstRun = useRef(true);
-    const [data, setData] = useState(null);
-    const [loadError, setLoadError] = useState(null);
+    const [weather, setWeather] = useState(null);
+    const [locationError, setLocationError] = useState(null);
     const [profile, setProfile] = useState(null);
+    // The same "risk where I am now" the map shows (services/currentRisk.js): it follows the user between cells.
+    // When the server cannot be reached it comes from the on-device cache (source 'device') and the card says so.
+    const current = useCurrentRisk();
 
-    // Backend-owned risk for the real location. When the server cannot be reached the risk service answers from
-    // the on-device cache (source 'device') and the card says so.
-    const loadDashboard = useCallback(async () => {
+    const startLocation = useCallback(async () => {
         try {
-            if (!locationRef.current) {
-                const { status } = await Location.requestForegroundPermissionsAsync();
-                if (status !== 'granted') {
-                    throw new Error('Location permission is required to load your safety summary.');
-                }
-                ensureWatching();
-                const location = await getBestPosition();
-                if (!location) {
-                    throw new Error('Your location is not available yet. Turn on GPS and pull back to this screen.');
-                }
-                locationRef.current = location.coords;
+            const { status } = await Location.requestForegroundPermissionsAsync();
+            if (status !== 'granted') {
+                throw new Error('Location permission is required to load your safety summary.');
             }
-            const { latitude, longitude } = locationRef.current;
-            setData(await dashboardService.getDashboardData(latitude, longitude));
-            setLoadError(null);
+            ensureWatching();
+            const location = await getBestPosition();
+            if (location) currentRisk.observe({ ...location.coords, timestamp: location.timestamp });
+            else if (!currentRisk.getPosition()) {
+                throw new Error('Your location is not available yet. Turn on GPS and pull back to this screen.');
+            }
+            setLocationError(null);
         } catch (error) {
             console.warn('Dashboard load error:', error);
-            setLoadError(error.message || 'Could not load your safety summary.');
+            setLocationError(error.message || 'Could not load your safety summary.');
         }
     }, []);
 
     useEffect(() => {
-        loadDashboard();
-    }, [loadDashboard]);
+        startLocation();
+    }, [startLocation]);
+
+    // Weather for the place the risk is for: reloaded when the user enters another cell or the connection changes.
+    useEffect(() => {
+        const position = currentRisk.getPosition();
+        if (!position) return undefined;
+        let active = true;
+        dashboardService.getWeather(position.latitude, position.longitude).then((w) => { if (active) setWeather(w); });
+        return () => { active = false; };
+    }, [current.cell, conn.isOffline]);
 
     // Reload when connectivity changes between OFFLINE and reachable (fresh server data / cached data).
     useEffect(() => {
@@ -85,8 +91,14 @@ export const HomeScreen = () => {
             firstRun.current = false;
             return;
         }
-        loadDashboard();
-    }, [conn.isOffline, loadDashboard]);
+        currentRisk.refresh(true);
+    }, [conn.isOffline]);
+
+    const data = useMemo(
+        () => (current.risk ? { risk: current.risk, source: current.source, fetchedAt: current.fetchedAt, weather } : null),
+        [current.risk, current.source, current.fetchedAt, weather]
+    );
+    const loadError = current.risk ? null : locationError || (current.loading ? null : current.error);
 
     useEffect(() => {
         // Read the existing authenticated profile so the greeting uses the person's actual name.
@@ -145,7 +157,7 @@ export const HomeScreen = () => {
                 {loadError ? (
                     <InfoCard style={styles.heroCard}>
                         <Text variant="bodyMd" color={colors.error}>{loadError}</Text>
-                        <TouchableOpacity onPress={loadDashboard} style={{ marginTop: spacing.sm }}>
+                        <TouchableOpacity onPress={() => { startLocation(); currentRisk.refresh(true); }} style={{ marginTop: spacing.sm }}>
                             <Text variant="labelLg" color={colors.primary} style={{ fontWeight: 'bold' }}>Try again</Text>
                         </TouchableOpacity>
                     </InfoCard>
@@ -233,7 +245,7 @@ export const HomeScreen = () => {
                 <View style={styles.quickActions}>
                     <Text variant="headlineSm" style={styles.sectionTitle}>Quick Actions</Text>
                     <View style={styles.actionGrid}>
-                        <TouchableOpacity style={styles.actionBtn} onPress={() => shareLocation(locationRef.current)}>
+                        <TouchableOpacity style={styles.actionBtn} onPress={() => shareLocation(currentRisk.getPosition())}>
                             <View style={styles.actionIconWrapper}>
                                 <Ionicons name="location" size={24} color={colors.primary} />
                             </View>

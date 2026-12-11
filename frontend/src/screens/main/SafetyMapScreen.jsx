@@ -8,6 +8,7 @@ import { useNavigation } from '@react-navigation/native';
 import * as Location from 'expo-location';
 import { MapComponent, getRiskColors } from '../../components/MapComponent';
 import { riskService } from '../../services/riskService';
+import { currentRisk, useCurrentRisk } from '../../services/currentRisk';
 import { formatScore, confidenceText, dataQualityNote, factorLabel } from '../../utils/riskLevels';
 import { locationService } from '../../services/locationService';
 import { placesService } from '../../services/places';
@@ -182,9 +183,11 @@ export const SafetyMapScreen = ({ route }) => {
     const [isDestinationRiskLoading, setIsDestinationRiskLoading] = useState(false);
     const [destinationRiskError, setDestinationRiskError] = useState(null);
 
-    const [currentLocationRiskData, setCurrentLocationRiskData] = useState(null);
-    const [isCurrentRiskLoading, setIsCurrentRiskLoading] = useState(false);
-    const [currentRiskError, setCurrentRiskError] = useState(null);
+    // The same "risk where I am now" the Home screen shows (services/currentRisk.js).
+    const current = useCurrentRisk();
+    const currentLocationRiskData = current.risk;
+    const isCurrentRiskLoading = current.loading && !current.risk; // a background refresh does not blank the panel
+    const currentRiskError = current.error;
     // Panel visibility: user must tap "View Location Risk" to see current risk details
     const [showCurrentRiskPanel, setShowCurrentRiskPanel] = useState(false);
     // ─────────────────────────────────────────────────────────────────────────
@@ -272,18 +275,6 @@ export const SafetyMapScreen = ({ route }) => {
             setDestinationRiskError(res.error?.message || 'Unable to retrieve location risk score from Risk Score Engine.');
         }
         setIsDestinationRiskLoading(false);
-    };
-
-    const fetchCurrentLocationRiskData = async (latitude, longitude) => {
-        setIsCurrentRiskLoading(true);
-        setCurrentRiskError(null);
-        const res = await riskService.getLocationRisk(latitude, longitude);
-        if (res.success && res.data) {
-            setCurrentLocationRiskData(res.data);
-        } else {
-            setCurrentRiskError(res.error?.message || 'Unable to retrieve current location risk score from Risk Score Engine.');
-        }
-        setIsCurrentRiskLoading(false);
     };
 
     /**
@@ -511,7 +502,7 @@ export const SafetyMapScreen = ({ route }) => {
             if (!res.queued) {
                 // The server has already rescored this area, so the risk shown can include this report straight away.
                 loadCommunityIncidents({ latitude: lat, longitude: lng }, { silent: true });
-                fetchCurrentLocationRiskData(lat, lng);
+                currentRisk.refresh(true);
                 loadDangerZones(null, true);
                 if (selectedZone?.h3Index) {
                     riskService.getCell(selectedZone.h3Index).then((r) => { if (r.success && r.data) setSelectedZoneRisk(r.data); });
@@ -682,7 +673,7 @@ export const SafetyMapScreen = ({ route }) => {
             cameraRef.current = newRegion;
             mapRef.current?.animateToRegion(newRegion, 1000);
 
-            fetchCurrentLocationRiskData(initialCoords.latitude, initialCoords.longitude);
+            currentRisk.observe({ ...location.coords, timestamp: location.timestamp });
             loadDangerZones(newRegion);
             loadCommunityIncidents(initialCoords);
         } catch (error) {
@@ -829,7 +820,9 @@ export const SafetyMapScreen = ({ route }) => {
     const destinationRiskInfo = buildRiskInfo(destinationRiskData);
     const currentLocationRiskInfo = buildRiskInfo(currentLocationRiskData);
     // What the risk panel shows: the tapped cell when there is one, otherwise where the user is.
-    const panelRiskData = selectedZone ? (selectedZoneRisk || selectedZone) : currentLocationRiskData;
+    // A tapped cell that is the one the user is in shows the very same result as Home.
+    const tappedOwnCell = Boolean(selectedZone?.h3Index) && selectedZone.h3Index === current.riskCell;
+    const panelRiskData = !selectedZone || tappedOwnCell ? currentLocationRiskData : (selectedZoneRisk || selectedZone);
     const panelRiskInfo = buildRiskInfo(panelRiskData);
 
     // One quiet line in the sheet for anything the map cannot show right now.
@@ -1229,9 +1222,7 @@ export const SafetyMapScreen = ({ route }) => {
                                     setShowCurrentRiskPanel(true);
                                     setBottomSheetExpanded(true);
                                     // Fetch if not yet loaded
-                                    if (!currentLocationRiskData && userLocation) {
-                                        fetchCurrentLocationRiskData(userLocation.latitude, userLocation.longitude);
-                                    }
+                                    if (!currentLocationRiskData) currentRisk.refresh();
                                 }}
                             >
                                 <Ionicons name="shield-half-outline" size={18} color={colors.primary} />
@@ -1262,7 +1253,7 @@ export const SafetyMapScreen = ({ route }) => {
                             <View style={styles.errorBanner}>
                                 <Ionicons name="alert-circle" size={20} color={colors.error} />
                                 <Text variant="labelMd" style={{ color: colors.error, flex: 1 }}>{currentRiskError}</Text>
-                                <TouchableOpacity style={styles.retryBtn} onPress={() => userLocation && fetchCurrentLocationRiskData(userLocation.latitude, userLocation.longitude)}>
+                                <TouchableOpacity style={styles.retryBtn} onPress={() => currentRisk.refresh(true)}>
                                     <Text variant="labelMd" style={{ color: colors.primary, fontWeight: 'bold' }}>Retry</Text>
                                 </TouchableOpacity>
                             </View>
